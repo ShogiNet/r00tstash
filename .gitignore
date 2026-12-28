@@ -1,0 +1,45 @@
+# PlatformIO / Firmware build artifacts & caches
+.pio/
+firmware/.pio/
+*.bin
+*.elf
+*.map
+*.o
+*.d
+*.a
+
+# IDE & Editor configs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Node / Webapp build & dependencies
+node_modules/
+dist/
+build/
+.next/
+.out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & Local Secrets (NEVER commit secrets)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*credentials*.json
+secrets.json
