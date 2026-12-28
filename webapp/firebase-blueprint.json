@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "Node": {
+      "title": "Registered Cardputer Node",
+      "description": "Registered ESP32-S3 r00tstash node identity, Ed25519 public key, owner link, and synced telemetry summary.",
+      "type": "object",
+      "properties": {
+        "node_id": { "type": "string", "maxLength": 64, "pattern": "^r00t-[a-f0-9]{8}$" },
+        "node_id_hash": { "type": "string", "maxLength": 16, "pattern": "^[a-f0-9]{16}$" },
+        "node_handle": { "type": "string", "maxLength": 48 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "ed25519_pubkey": { "type": "string", "maxLength": 64 },
+        "hw_model": { "type": "string", "maxLength": 48 },
+        "fw_version": { "type": "string", "maxLength": 32 },
+        "owner_uid": { "type": "string", "maxLength": 128 },
+        "status_label": { "type": "string", "maxLength": 80 },
+        "verified_claims_count": { "type": "integer" },
+        "last_audit_seq": { "type": "integer" },
+        "last_audit_hash": { "type": "string", "maxLength": 64 },
+        "created_at": { "type": "string" },
+        "last_sync_at": { "type": "string" }
+      },
+      "required": ["node_id", "node_id_hash", "node_handle", "ed25519_pubkey"]
+    },
+    "SyncRun": {
+      "title": "Node Telemetry Sync Run",
+      "description": "Audit and monotonic clock anchor recorded during an Fn+S sync run.",
+      "type": "object",
+      "properties": {
+        "sync_run_id": { "type": "string", "maxLength": 64 },
+        "boot_id": { "type": "integer" },
+        "uptime_ms": { "type": "integer" },
+        "device_utc_ms": { "type": "integer" },
+        "boot_epoch_ms": { "type": "integer" },
+        "server_utc_ms": { "type": "integer" },
+        "ack_audit_seq": { "type": "integer" },
+        "chain_valid": { "type": "boolean" }
+      },
+      "required": ["sync_run_id", "boot_id", "uptime_ms", "server_utc_ms", "chain_valid"]
+    },
+    "AuditEvent": {
+      "title": "Hash-Chained Audit Event",
+      "description": "Immutable node audit log entry synced from /r00tstash/logs/audit.jsonl.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer" },
+        "boot_id": { "type": "integer" },
+        "uptime_ms": { "type": "integer" },
+        "evt": { "type": "string", "maxLength": 48 },
+        "role": { "type": "string", "maxLength": 24 },
+        "actor": { "type": "string", "maxLength": 48 },
+        "mac_hash": { "type": "string", "maxLength": 32 },
+        "path": { "type": "string", "maxLength": 128 },
+        "bytes": { "type": "integer" },
+        "status": { "type": "integer" },
+        "prev_hash": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["seq", "boot_id", "uptime_ms", "evt", "role", "status", "prev_hash"]
+    },
+    "SignatureEntry": {
+      "title": "Guestbook Signature",
+      "description": "Public guestbook entry synced from /r00tstash/signatures.txt.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer" },
+        "handle": { "type": "string", "maxLength": 32 },
+        "claim_prefix": { "type": "string", "maxLength": 32 },
+        "message": { "type": "string", "maxLength": 280 }
+      },
+      "required": ["seq", "handle", "message"]
+    },
+    "ClaimIndexEntry": {
+      "title": "Issued Claim Index Record",
+      "description": "Non-secret Proof-of-Pwn issuance metadata synced from /r00tstash/logs/sessions.json.",
+      "type": "object",
+      "properties": {
+        "claim_seq": { "type": "integer" },
+        "boot_id": { "type": "integer" },
+        "handle": { "type": "string", "maxLength": 32 },
+        "stage_mask": { "type": "integer" },
+        "created_uptime_ms": { "type": "integer" }
+      },
+      "required": ["claim_seq", "boot_id", "handle", "stage_mask"]
+    },
+    "VaultBlob": {
+      "title": "Encrypted Vault Blob Metadata",
+      "description": "Metadata for an opaque client-side AES-256-GCM .r00tenc backup stored in Google Drive.",
+      "type": "object",
+      "properties": {
+        "blob_id": { "type": "string", "maxLength": 64 },
+        "filename_hash": { "type": "string", "maxLength": 64 },
+        "orig_sha256": { "type": "string", "maxLength": 64 },
+        "orig_size": { "type": "integer" },
+        "ciphertext_bytes": { "type": "integer" },
+        "chunk_size": { "type": "integer" },
+        "chunk_count": { "type": "integer" },
+        "drive_file_id": { "type": "string", "maxLength": 128 },
+        "aead_header_b64": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["blob_id", "orig_sha256", "ciphertext_bytes", "drive_file_id", "aead_header_b64"]
+    },
+    "Claim": {
+      "title": "Verified Proof-of-Pwn Claim",
+      "description": "Cryptographically verified Ed25519 Proof-of-Pwn redemption record.",
+      "type": "object",
+      "properties": {
+        "claim_hash": { "type": "string", "maxLength": 64 },
+        "node_id": { "type": "string", "maxLength": 64 },
+        "node_handle": { "type": "string", "maxLength": 48 },
+        "claim_seq": { "type": "integer" },
+        "boot_id": { "type": "integer" },
+        "stage_mask": { "type": "integer" },
+        "handle_hash": { "type": "string", "maxLength": 16 },
+        "claimer_handle": { "type": "string", "maxLength": 32 },
+        "firebase_uid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["claim_hash", "node_id", "claim_seq", "boot_id", "stage_mask", "handle_hash"]
+    },
+    "Beacon": {
+      "title": "Public Fuzzed Geocacher Beacon",
+      "description": "Opt-in public node location fuzzed to 300-500m / H3 res-8 with TTL expiry (never raw GPS).",
+      "type": "object",
+      "properties": {
+        "node_id": { "type": "string", "maxLength": 64 },
+        "node_handle": { "type": "string", "maxLength": 48 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "visibility_mode": { "type": "string", "pattern": "^(public|ghost)$" },
+        "fuzzed_lat": { "type": "number" },
+        "fuzzed_lon": { "type": "number" },
+        "fuzz_radius_m": { "type": "integer" },
+        "h3_cell": { "type": "string", "maxLength": 24 },
+        "status_label": { "type": "string", "maxLength": 80 },
+        "online_clients": { "type": "integer" },
+        "ctf_solves": { "type": "integer" }
+      },
+      "required": ["node_id", "node_handle", "visibility_mode", "fuzzed_lat", "fuzzed_lon", "fuzz_radius_m", "h3_cell"]
+    },
+    "ReplayNonce": {
+      "title": "Ed25519 Replay Nonce",
+      "description": "Short-lived 5-minute replay-protection cache entry.",
+      "type": "object",
+      "properties": {
+        "node_id": { "type": "string", "maxLength": 64 },
+        "nonce": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["node_id", "nonce"]
+    }
+  },
+  "firestore": {
+    "/nodes/{nodeId}": {
+      "schema": "Node",
+      "description": "Registered r00tstash nodes (server-written; owners can subscribe/update bio & handle via API or owner-scoped reads)."
+    },
+    "/nodes/{nodeId}/sync_runs/{syncRunId}": {
+      "schema": "SyncRun",
+      "description": "Telemetry sync history per node (owner-readable, server-written)."
+    },
+    "/nodes/{nodeId}/audit_events/{seq}": {
+      "schema": "AuditEvent",
+      "description": "Hash-chained audit events per node (owner-readable, server-written)."
+    },
+    "/nodes/{nodeId}/signatures/{seq}": {
+      "schema": "SignatureEntry",
+      "description": "Guestbook signatures synced from each node (publicly readable, server-written)."
+    },
+    "/nodes/{nodeId}/claim_index/{claimKey}": {
+      "schema": "ClaimIndexEntry",
+      "description": "Issued claim index per node (owner-readable, server-written)."
+    },
+    "/nodes/{nodeId}/vault_blobs/{origSha256}": {
+      "schema": "VaultBlob",
+      "description": "Encrypted backup blob metadata per node (owner-readable, server-written)."
+    },
+    "/claims/{claimHash}": {
+      "schema": "Claim",
+      "description": "Verified Proof-of-Pwn claims (publicly readable for leaderboard, server-written)."
+    },
+    "/beacons/{nodeId}": {
+      "schema": "Beacon",
+      "description": "Active opt-in public Geocacher beacons with fuzzed coordinates and TTL expiry (publicly readable when public, server-written)."
+    },
+    "/replay_nonces/{nonceKey}": {
+      "schema": "ReplayNonce",
+      "description": "Server-only Ed25519 replay nonce cache (no client access)."
+    }
+  }
+}

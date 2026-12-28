@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - nodes/{nodeId}: Registered Cardputer nodes (node_id, node_id_hash, node_handle, bio, ed25519_pubkey,
+//   hw_model, fw_version, owner_uid [string|null], status_label, latest_stats, clock_anchor, backup totals).
+//   Written exclusively by the backend server (Admin SDK) after Ed25519 PoP or verified Firebase Auth checks.
+// - nodes/{nodeId}/sync_runs/{syncRunId}: Monotonic clock anchor & audit sync summaries (server-written).
+// - nodes/{nodeId}/audit_events/{seq}: Hash-chained audit log entries containing mac_hash (server-written).
+// - nodes/{nodeId}/signatures/{seq}: Synced guestbook signatures (server-written).
+// - nodes/{nodeId}/claim_index/{claimKey}: Issued claim index entries (server-written).
+// - nodes/{nodeId}/vault_blobs/{origSha256}: Encrypted .r00tenc backup metadata & Drive file IDs (server-written).
+// - claims/{claimHash}: Verified Ed25519 Proof-of-Pwn claims (claim_hash, node_id, claim_seq, boot_id,
+//   stage_mask, handle_hash, claimer_handle, firebase_uid [string|null], redeemed_at). Server-written.
+// - beacons/{nodeId}: Fuzzed H3 res-8 public beacons with TTL expiry (server-written, served via API).
+// - replay_nonces/{nonceKey}: Ed25519 5-minute replay-protection nonces (server-only).
+//
+// Access Matrix:
+// - nodes/{nodeId}: get/list -> authenticated linked owner (resource.data.owner_uid == request.auth.uid);
+//   create/update/delete -> server-only (denied to browser clients).
+// - nodes/{nodeId}/{sync_runs|audit_events|signatures|claim_index|vault_blobs}/*:
+//   get/list -> authenticated linked owner of parent node; create/update/delete -> server-only.
+// - claims/{claimHash}: get/list -> authenticated redeemer (resource.data.firebase_uid == request.auth.uid);
+//   create/update/delete -> server-only.
+// - beacons/{nodeId}: read/write -> server-only (public TTL-filtered view served via GET /api/v2/beacons/active).
+// - replay_nonces/{nonceKey}: read/write -> server-only (denied to all browser clients).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isNodeOwner(nodeId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/nodes/$(nodeId))
+        && get(/databases/$(database)/documents/nodes/$(nodeId)).data.get('owner_uid', '') == request.auth.uid;
+    }
+
+    match /nodes/{nodeId} {
+      // Matches client query: query(collection(db, 'nodes'), where('owner_uid', '==', user.uid))
+      allow get, list: if isAuthenticated()
+        && resource.data.owner_uid == request.auth.uid;
+      allow create, update, delete: if false;
+
+      match /sync_runs/{syncRunId} {
+        allow get, list: if isNodeOwner(nodeId);
+        allow create, update, delete: if false;
+      }
+
+      match /audit_events/{seq} {
+        allow get, list: if isNodeOwner(nodeId);
+        allow create, update, delete: if false;
+      }
+
+      match /signatures/{seq} {
+        allow get, list: if isNodeOwner(nodeId);
+        allow create, update, delete: if false;
+      }
+
+      match /claim_index/{claimKey} {
+        allow get, list: if isNodeOwner(nodeId);
+        allow create, update, delete: if false;
+      }
+
+      match /vault_blobs/{origSha256} {
+        allow get, list: if isNodeOwner(nodeId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /claims/{claimHash} {
+      allow get, list: if isAuthenticated()
+        && resource.data.firebase_uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /beacons/{nodeId} {
+      allow read, write: if false;
+    }
+
+    match /replay_nonces/{nonceKey} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
