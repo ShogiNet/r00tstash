@@ -489,4 +489,124 @@ describe('r00tstash /api/v2 integration flows', () => {
     });
     expect(ownerPing.status).toBe(200);
   });
+
+  it('returns 501 DRIVE_NOT_CONFIGURED (not retryable 503) on blobs/init when Drive OAuth env vars are unset', async () => {
+    const unconfiguredDrive = new InMemoryDriveStorage();
+    unconfiguredDrive.isConfigured = () => false;
+
+    const localApp = createApp({ repo, driveStorage: unconfiguredDrive });
+    let localUrl = '';
+    const localServer = await new Promise<ReturnType<typeof localApp.listen>>((resolve) => {
+      const s = localApp.listen(0, '127.0.0.1', () => {
+        const addr = s.address() as AddressInfo;
+        localUrl = `http://127.0.0.1:${addr.port}`;
+        resolve(s);
+      });
+    });
+
+    try {
+      const header = Buffer.alloc(48);
+      header.write('R00T', 0, 'ascii');
+      header[4] = 0x02;
+      header.writeUInt32BE(65536, 29);
+      header.writeBigUInt64BE(44884n, 33);
+
+      const initBody = Buffer.from(
+        JSON.stringify({
+          filename_hash: sha256Hex(`${device.nodeId}:unbacked.bin`),
+          orig_sha256: sha256Hex('unbacked-file-content'),
+          orig_size: 44884,
+          ciphertext_bytes: 44900,
+          chunk_size: 65536,
+          chunk_count: 1,
+          header_b64: header.toString('base64'),
+        })
+      );
+
+      const res = await fetch(`${localUrl}/api/v2/sync/blobs/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildSignedHeaders({
+            device,
+            method: 'POST',
+            pathWithQuery: '/api/v2/sync/blobs/init',
+            body: initBody,
+          }),
+        },
+        body: initBody,
+      });
+
+      expect(res.status).toBe(501);
+      const json = (await res.json()) as { code?: string; error?: string };
+      expect(json.code).toBe('DRIVE_NOT_CONFIGURED');
+    } finally {
+      await new Promise<void>((resolve) => localServer.close(() => resolve()));
+    }
+  });
+
+  it('returns 404 before node registration and 200 after registration for a physical-format Proof-of-Pwn claim', async () => {
+    const freshDevice = createDeviceIdentity();
+    const { claimCode } = buildProofOfPwnCode({
+      nodeId: freshDevice.nodeId,
+      handle: 'Shogi',
+      stageMask: 0x07,
+      claimSeq: 1,
+      bootId: 4,
+      rawPrivKey32: freshDevice.rawPriv,
+    });
+
+    // Before Fn+S registration -> 404
+    const beforeRes = await fetch(`${baseUrl}/api/v2/claims/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claim_code: claimCode, claimer_handle: 'Shogi' }),
+    });
+    expect(beforeRes.status).toBe(404);
+
+    // Register node via Ed25519 PoP
+    const regBody = Buffer.from(
+      JSON.stringify({
+        node_id: freshDevice.nodeId,
+        node_handle: 'r00tstash Node',
+        ed25519_pubkey: freshDevice.pubkeyB64Url,
+        hw_model: 'cardputer_v1_1',
+        fw_version: '0.1.0',
+      })
+    );
+    const regRes = await fetch(`${baseUrl}/api/v2/nodes/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildSignedHeaders({
+          device: freshDevice,
+          method: 'POST',
+          pathWithQuery: '/api/v2/nodes/register',
+          body: regBody,
+        }),
+      },
+      body: regBody,
+    });
+    expect(regRes.status).toBe(201);
+
+    // After registration -> 200 valid + handle_verified + first_redemption
+    const afterRes = await fetch(`${baseUrl}/api/v2/claims/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claim_code: claimCode, claimer_handle: 'Shogi' }),
+    });
+    expect(afterRes.status).toBe(200);
+    const afterJson = (await afterRes.json()) as {
+      valid: boolean;
+      node_id: string;
+      handle_verified: boolean;
+      first_redemption: boolean;
+      stage_mask: number;
+    };
+    expect(afterJson.valid).toBe(true);
+    expect(afterJson.node_id).toBe(freshDevice.nodeId);
+    expect(afterJson.handle_verified).toBe(true);
+    expect(afterJson.first_redemption).toBe(true);
+    expect(afterJson.stage_mask).toBe(7);
+  });
 });

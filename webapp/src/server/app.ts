@@ -463,7 +463,11 @@ export function createApp(deps: AppDependencies) {
         }
 
         if (!driveStorage.isConfigured()) {
-          res.status(503).json({
+          console.warn(
+            `[r00tstash-api] /api/v2/sync/blobs/init rejected (${nodeId}): DRIVE_NOT_CONFIGURED`
+          );
+          res.status(501).json({
+            code: 'DRIVE_NOT_CONFIGURED',
             error:
               'Google Drive backup backend not configured. Set GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, and GDRIVE_ROOT_FOLDER_ID.',
           });
@@ -792,6 +796,9 @@ export function createApp(deps: AppDependencies) {
 
         const node = await repo.findNodeByIdHash(parsed.node_id_hash);
         if (!node) {
+          console.warn(
+            `[r00tstash-api] /api/v2/claims/verify 404: node_id_hash=${parsed.node_id_hash} not registered`
+          );
           res.status(404).json({
             valid: false,
             error: 'Issuing node not found in registry (operator may not have run Fn+S cloud sync yet).',
@@ -807,6 +814,9 @@ export function createApp(deps: AppDependencies) {
 
         const sigOk = verifyEd25519Raw(rawPub, parsed.payload, parsed.signature);
         if (!sigOk) {
+          console.warn(
+            `[r00tstash-api] /api/v2/claims/verify 400: Ed25519 signature invalid for node=${node.node_id}`
+          );
           res.status(400).json({
             valid: false,
             error: 'Cryptographic Ed25519 signature verification failed.',
