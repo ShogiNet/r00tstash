@@ -1,0 +1,24 @@
+{
+  "name": "@r00tstash/decrypt-vault",
+  "version": "0.1.0",
+  "description": "Offline CLI decryptor for r00tstash v2 client-side AES-256-GCM (.r00tenc) Google Drive vault backups",
+  "type": "module",
+  "bin": {
+    "r00tstash-decrypt": "./dist/cli.js"
+  },
+  "main": "./dist/crypto.js",
+  "types": "./dist/crypto.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/decrypt.test.js",
+    "start": "node dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

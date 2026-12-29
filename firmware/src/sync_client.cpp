@@ -14,6 +14,7 @@
 #include "board_hal.h"
 #include "cloud_root_ca.h"
 #include "ui_theme.h"
+#include "vault_crypto.h"
 
 namespace r00t {
 
@@ -24,8 +25,8 @@ constexpr uint32_t NTP_SYNC_TIMEOUT_MS    = 8000;
 constexpr time_t   MIN_VALID_EPOCH_S      = 1700000000;  // Nov 2023+ sanity floor
 constexpr size_t   MAX_TELEMETRY_BATCH    = 24;
 constexpr size_t   MAX_SYNCED_BLOBS       = 512;
-constexpr size_t   AEAD_HEADER_BYTES      = 48;
-constexpr size_t   AEAD_TAG_BYTES         = 16;
+constexpr size_t   AEAD_HEADER_BYTES      = VAULT_AEAD_HEADER_BYTES;
+constexpr size_t   AEAD_TAG_BYTES         = VAULT_AEAD_TAG_BYTES;
 
 struct SyncedBlobRecord {
     String   sha256;
@@ -58,24 +59,7 @@ struct HttpResponse {
     String body;
 };
 
-// Big-endian serialization helpers for the 48-byte AEAD header & per-chunk nonce/AAD
-void writeBe32(uint8_t* dst, uint32_t v) {
-    dst[0] = static_cast<uint8_t>((v >> 24) & 0xFF);
-    dst[1] = static_cast<uint8_t>((v >> 16) & 0xFF);
-    dst[2] = static_cast<uint8_t>((v >> 8) & 0xFF);
-    dst[3] = static_cast<uint8_t>(v & 0xFF);
-}
-
-void writeBe64(uint8_t* dst, uint64_t v) {
-    dst[0] = static_cast<uint8_t>((v >> 56) & 0xFF);
-    dst[1] = static_cast<uint8_t>((v >> 48) & 0xFF);
-    dst[2] = static_cast<uint8_t>((v >> 40) & 0xFF);
-    dst[3] = static_cast<uint8_t>((v >> 32) & 0xFF);
-    dst[4] = static_cast<uint8_t>((v >> 24) & 0xFF);
-    dst[5] = static_cast<uint8_t>((v >> 16) & 0xFF);
-    dst[6] = static_cast<uint8_t>((v >> 8) & 0xFF);
-    dst[7] = static_cast<uint8_t>(v & 0xFF);
-}
+// Helper text truncation & memory scrubbing
 
 String truncateText(const String& s, size_t max_chars) {
     if (s.length() <= max_chars) {
@@ -786,20 +770,9 @@ bool encryptAndUploadBlob(const NodeConfig&     cfg,
     // Build 48-byte AEAD Header (Section 5.3):
     // magic("R00T") | ver(0x02) | salt(16B) | iv_prefix(8B) | chunk_size(4B) | orig_size(8B) | flags(7B)
     uint8_t header[AEAD_HEADER_BYTES] = {0};
-    header[0] = 'R';
-    header[1] = '0';
-    header[2] = '0';
-    header[3] = 'T';
-    header[4] = 0x02;
-    memcpy(header + 5, salt, 16);
-    memcpy(header + 21, iv_prefix, 8);
-    writeBe32(header + 29, chunk_size);
-    writeBe64(header + 33, orig_size);
-    // bytes 41..47 reserved flags = 0x00
+    buildVaultV2Header(salt, iv_prefix, chunk_size, orig_size, header);
 
-    const uint32_t num_chunks = (orig_size == 0)
-                                    ? 1U
-                                    : static_cast<uint32_t>((orig_size + chunk_size - 1ULL) / chunk_size);
+    const uint32_t num_chunks = computeVaultChunkCount(orig_size, chunk_size);
     const uint64_t ciphertext_bytes = orig_size + static_cast<uint64_t>(num_chunks) * AEAD_TAG_BYTES;
     const String   filename_hash    = NvsVault::sha256Hex(cfg.node_id + ":" + sanitized);
     const String   header_b64       = NvsVault::encodeBase64(header, sizeof(header));
@@ -900,31 +873,18 @@ bool encryptAndUploadBlob(const NodeConfig&     cfg,
             }
         }
 
-        // Per-chunk 96-bit (12-byte) GCM nonce: iv_prefix(8B) || uint32_be(i)
-        uint8_t nonce[12];
-        memcpy(nonce, iv_prefix, 8);
-        writeBe32(nonce + 8, i);
-
-        // Per-chunk 52-byte AAD: header(48B) || uint32_be(i)
-        uint8_t aad[AEAD_HEADER_BYTES + 4];
-        memcpy(aad, header, AEAD_HEADER_BYTES);
-        writeBe32(aad + AEAD_HEADER_BYTES, i);
-
         // In-place AES-256-GCM encryption: ciphertext in buf[0..bytes_read-1], 16-byte tag in buf[bytes_read..+15]
-        gcm_rc = mbedtls_gcm_crypt_and_tag(
-            &gcm,
-            MBEDTLS_GCM_ENCRYPT,
+        bool enc_ok = encryptVaultV2ChunkWithCtx(
+            gcm,
+            header,
+            iv_prefix,
+            i,
+            buf.get(),
             bytes_read,
-            nonce,
-            sizeof(nonce),
-            aad,
-            sizeof(aad),
             buf.get(),
-            buf.get(),
-            AEAD_TAG_BYTES,
             buf.get() + bytes_read);
 
-        if (gcm_rc != 0) {
+        if (!enc_ok) {
             out_error    = "AES-GCM encrypt failed";
             chunk_failed = true;
             break;

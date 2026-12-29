@@ -1,4 +1,5 @@
 #include "nvs_vault.h"
+#include "vault_crypto.h"
 
 #include <Ed25519.h>
 #include <Preferences.h>
@@ -396,40 +397,9 @@ bool NvsVault::deriveBlobDek(const uint8_t salt[16], uint8_t out_dek[32]) const 
         return false;
     }
 
-    const mbedtls_md_info_t* md_info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    if (!md_info) {
-        memset(ikm, 0, sizeof(ikm));
-        return false;
-    }
-
-    // RFC 5869 HKDF-Extract: PRK = HMAC-SHA256(salt, IKM)
-    uint8_t prk[32] = {0};
-    int rc = mbedtls_md_hmac(md_info, salt, 16, ikm, sizeof(ikm), prk);
+    bool ok = deriveBlobDekFromMasterKey(ikm, salt, node_id_.c_str(), out_dek);
     memset(ikm, 0, sizeof(ikm));
-    if (rc != 0) {
-        memset(prk, 0, sizeof(prk));
-        return false;
-    }
-
-    // RFC 5869 HKDF-Expand (L = 32 -> single block T(1) = HMAC-SHA256(PRK, info || 0x01))
-    String info = String("r00tstash-v2-blob") + node_id_;
-    const size_t info_len = info.length();
-    if (info_len > 96) {
-        memset(prk, 0, sizeof(prk));
-        return false;
-    }
-    uint8_t expand_in[97] = {0};
-    memcpy(expand_in, info.c_str(), info_len);
-    expand_in[info_len] = 0x01;
-
-    rc = mbedtls_md_hmac(md_info, prk, sizeof(prk), expand_in, info_len + 1, out_dek);
-    memset(prk, 0, sizeof(prk));
-    memset(expand_in, 0, sizeof(expand_in));
-    if (rc != 0) {
-        memset(out_dek, 0, 32);
-        return false;
-    }
-    return true;
+    return ok;
 }
 
 String NvsVault::hashMac(const uint8_t mac[6]) const {
