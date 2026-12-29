@@ -1,7 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { getAuthHeader } from '../firebase';
 import type { ClaimVerifyResponse } from '../types';
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  CopyIcon,
+  ShieldCheckIcon,
+} from './Icons';
 
 interface ClaimPortalProps {
   initialCode: string;
@@ -10,21 +17,63 @@ interface ClaimPortalProps {
   onSelectNode: (nodeId: string) => void;
 }
 
+const CROCKFORD_RE = /^[0-9A-HJKMNP-TV-Z]+$/i;
+
+function evaluateClaimFormat(raw: string): {
+  state: 'empty' | 'valid' | 'incomplete' | 'invalid';
+  message: string;
+} {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) {
+    return { state: 'empty', message: 'Expected R00T-<39-char payload>-<103-char Ed25519 signature>' };
+  }
+  if (!trimmed.startsWith('R00T-')) {
+    return { state: 'invalid', message: 'Claim codes must begin with the R00T- prefix.' };
+  }
+  const rest = trimmed.slice(5);
+  const compact = rest.replace(/-/g, '');
+  if (!CROCKFORD_RE.test(compact)) {
+    return { state: 'invalid', message: 'Contains invalid characters outside Crockford Base32.' };
+  }
+  if (compact.length < 142) {
+    return {
+      state: 'incomplete',
+      message: `${compact.length} / 142 Base32 characters entered`,
+    };
+  }
+  if (compact.length > 142) {
+    return {
+      state: 'invalid',
+      message: `Code is too long (${compact.length} chars; expected 142 Base32 chars after R00T-).`,
+    };
+  }
+  return {
+    state: 'valid',
+    message: 'Format valid · 24-byte payload + 64-byte Ed25519 signature ready to verify',
+  };
+}
+
 export function ClaimPortal({ initialCode, user, onSignIn, onSelectNode }: ClaimPortalProps) {
   const [claimCode, setClaimCode] = useState(initialCode);
   const [claimerHandle, setClaimerHandle] = useState('');
+  const [touched, setTouched] = useState(Boolean(initialCode));
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ClaimVerifyResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copiedHash, setCopiedHash] = useState(false);
 
   useEffect(() => {
     if (initialCode) {
       setClaimCode(initialCode);
+      setTouched(true);
     }
   }, [initialCode]);
 
+  const formatCheck = useMemo(() => evaluateClaimFormat(claimCode), [claimCode]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    setTouched(true);
     const trimmed = claimCode.trim();
     if (!trimmed) {
       setError('Paste or scan your R00T-... Proof-of-Pwn claim code first.');
@@ -61,67 +110,103 @@ export function ClaimPortal({ initialCode, user, onSignIn, onSelectNode }: Claim
     }
   }
 
+  async function copyClaimHash(hash: string) {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(true);
+      window.setTimeout(() => setCopiedHash(false), 1800);
+    } catch {
+      // Clipboard blocked in restricted contexts
+    }
+  }
+
   const stageMask = result?.stage_mask ?? 0;
 
   return (
-    <section>
-      <div className="page-header">
-        <h1>PROOF-OF-PWN CLAIM REDEMPTION</h1>
-        <p className="page-subtitle">
-          Verify an offline Ed25519-signed <code>R00T-...</code> claim code minted by a physical
-          Cardputer node. Links scanned from a node&rsquo;s QR code (<code>?c=R00T-...</code>)
-          auto-populate below.
+    <section className="page-container narrow">
+      <div className="page-heading">
+        <div className="eyebrow">
+          <ShieldCheckIcon size={14} />
+          <span>Ed25519 Offline Verification</span>
+        </div>
+        <h1>Redeem Proof of Pwn</h1>
+        <p className="lead">
+          Verify an offline <span className="mono">R00T-...</span> claim code minted by a physical
+          Cardputer node. QR links containing <span className="mono">?c=</span> populate
+          automatically.
         </p>
       </div>
 
-      <div className="panel">
-        <div className="panel-header">
-          <h2>Verify Signed Claim Code</h2>
-          {user ? (
-            <span className="badge">[LINKED] Badges bind to {user.email || user.uid.slice(0, 8)}</span>
-          ) : (
-            <button type="button" className="btn btn-secondary" onClick={() => void onSignIn()}>
-              Sign in with Google to Save Badge
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2>Claim Code</h2>
+            <p className="card-subtitle">
+              {user
+                ? `Signed in as ${user.email || user.uid.slice(0, 10)} — verified passes bind to your account.`
+                : 'Verify anonymously or sign in to save badges to your account.'}
+            </p>
+          </div>
+          {!user && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void onSignIn()}>
+              Sign in with Google
             </button>
           )}
         </div>
 
         <form className="form-stack" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="form-field">
+          <div className="field">
             <label htmlFor="claim-code-input">
-              Claim Code <span aria-hidden="true">*</span>
+              Signed Claim Payload <span aria-hidden="true">*</span>
             </label>
-            <span id="claim-code-hint" className="field-hint">
-              Format: <code>R00T-&lt;39-char Base32 payload&gt;-&lt;103-char Ed25519 signature&gt;</code>
-            </span>
             <textarea
               id="claim-code-input"
               name="claim_code"
+              className="claim-input-large"
               required
               value={claimCode}
               onChange={(e) => {
                 setClaimCode(e.target.value);
                 if (error) setError(null);
               }}
-              aria-describedby="claim-code-hint"
-              aria-invalid={error ? 'true' : undefined}
+              onBlur={() => setTouched(true)}
+              aria-describedby="claim-format-status"
+              aria-invalid={error || (touched && formatCheck.state === 'invalid') ? 'true' : undefined}
               autoCorrect="off"
               autoCapitalize="characters"
               spellCheck={false}
               placeholder="R00T-..."
             />
+            <div
+              id="claim-format-status"
+              className={`format-indicator${
+                formatCheck.state === 'valid'
+                  ? ' valid'
+                  : touched && formatCheck.state === 'invalid'
+                    ? ' invalid'
+                    : ''
+              }`}
+            >
+              {formatCheck.state === 'valid' ? (
+                <CheckIcon size={14} />
+              ) : touched && formatCheck.state === 'invalid' ? (
+                <AlertTriangleIcon size={14} />
+              ) : null}
+              <span>{formatCheck.message}</span>
+            </div>
           </div>
 
-          <div className="form-field">
-            <label htmlFor="claimer-handle-input">Your Handle (Optional)</label>
+          <div className="field">
+            <label htmlFor="claimer-handle-input">Handle (Optional)</label>
             <span id="claimer-handle-hint" className="field-hint">
-              Enter the exact handle you registered on the Cardputer (3&ndash;20 chars) to confirm
-              the SHA-256 handle hash inside the signed payload and appear on the leaderboard.
+              Match the handle registered on the node (3&ndash;20 chars) to prove handle ownership
+              and appear on the leaderboard.
             </span>
             <input
               id="claimer-handle-input"
               name="claimer_handle"
               type="text"
+              className="mono-input"
               value={claimerHandle}
               onChange={(e) => setClaimerHandle(e.target.value)}
               aria-describedby="claimer-handle-hint"
@@ -135,81 +220,113 @@ export function ClaimPortal({ initialCode, user, onSignIn, onSelectNode }: Claim
           </div>
 
           <div className="btn-row">
-            <button type="submit" className="btn" disabled={submitting}>
-              {submitting ? 'Verifying Ed25519 Signature...' : 'Verify Proof of Pwn'}
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg"
+              style={{ inlineSize: '100%' }}
+              disabled={submitting}
+            >
+              <ShieldCheckIcon size={17} />
+              <span>{submitting ? 'Verifying Ed25519 Signature...' : 'Verify Proof of Pwn'}</span>
             </button>
           </div>
         </form>
       </div>
 
       {error && (
-        <div role="alert" className="alert-banner">
-          [VERIFY FAILED] {error}
+        <div role="alert" className="banner banner-error" style={{ marginBlockStart: '1.25rem' }}>
+          <AlertTriangleIcon className="banner-icon" />
+          <span>{error}</span>
         </div>
       )}
 
       {result && result.valid && (
-        <div role="status" aria-live="polite" className="panel" style={{ borderColor: 'var(--phosphor)' }}>
-          <div className="panel-header">
-            <h2>[OK] CRYPTOGRAPHIC PROOF VERIFIED</h2>
-            <span className={result.first_redemption ? 'badge' : 'badge badge-amber'}>
-              {result.first_redemption ? 'FIRST REDEMPTION' : 'ALREADY REDEEMED'}
+        <article className="pwn-pass" role="status" aria-live="polite" aria-label="Verified Pwn Pass">
+          <div className="pwn-pass-header">
+            <div className="pwn-pass-seal">
+              <div className="pwn-pass-icon">
+                <ShieldCheckIcon size={22} />
+              </div>
+              <div>
+                <div className="eyebrow" style={{ marginBlockEnd: '0.15rem' }}>
+                  Verified Pwn Pass
+                </div>
+                <h2>{result.node_handle}</h2>
+                <div className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  {result.node_id}
+                </div>
+              </div>
+            </div>
+            <span className={result.first_redemption ? 'pill pill-emerald' : 'pill pill-amber'}>
+              {result.first_redemption ? 'First Redemption' : 'Already Claimed'}
             </span>
           </div>
 
-          <div className="stats-grid">
-            <div className="stat-card">
-              <span className="stat-label">Issuing Node</span>
-              <span className="stat-value" style={{ fontSize: '1.1rem' }}>
-                {result.node_handle}
-              </span>
-              <span className="field-hint">{result.node_id}</span>
+          <div className="pwn-pass-meta">
+            <div className="pwn-pass-cell">
+              <span className="inspector-stat-label">Claim Sequence</span>
+              <span className="inspector-stat-val tnum">#{result.claim_seq}</span>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">Claim Sequence</span>
-              <span className="stat-value">
-                #{result.claim_seq} (boot {result.boot_id})
-              </span>
+            <div className="pwn-pass-cell">
+              <span className="inspector-stat-label">Boot Cycle</span>
+              <span className="inspector-stat-val tnum">boot {result.boot_id}</span>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">Handle Proof</span>
-              <span className="stat-value" style={{ fontSize: '1.05rem' }}>
+            <div className="pwn-pass-cell">
+              <span className="inspector-stat-label">Hunter Handle</span>
+              <span className="inspector-stat-val">
                 {result.claimer_handle || 'Anonymous'}
               </span>
-              <span className="field-hint">
-                {result.handle_verified ? 'SHA-256 handle hash matched' : 'Signature valid (handle unverified)'}
-              </span>
             </div>
           </div>
 
-          <div className="stage-strip" aria-label="Completed CTF stages">
-            <span className={stageMask & 0x01 ? 'badge' : 'badge badge-muted'}>
-              {stageMask & 0x01 ? '[✓]' : '[ ]'} Stage 1: Recon &amp; Signal Decode
-            </span>
-            <span className={stageMask & 0x02 ? 'badge' : 'badge badge-muted'}>
-              {stageMask & 0x02 ? '[✓]' : '[ ]'} Stage 2: Client-State Tampering
-            </span>
-            <span className={stageMask & 0x04 ? 'badge' : 'badge badge-muted'}>
-              {stageMask & 0x04 ? '[✓]' : '[ ]'} Stage 3: Pocket Terminal Escalation
-            </span>
+          <div className="stage-grid" aria-label="Unlocked CTF Stages">
+            <div className={`stage-chip${stageMask & 0x01 ? ' unlocked' : ''}`}>
+              <CheckIcon size={15} />
+              <span>S1 · Recon</span>
+            </div>
+            <div className={`stage-chip${stageMask & 0x02 ? ' unlocked' : ''}`}>
+              <CheckIcon size={15} />
+              <span>S2 · Tamper</span>
+            </div>
+            <div className={`stage-chip${stageMask & 0x04 ? ' unlocked' : ''}`}>
+              <CheckIcon size={15} />
+              <span>S3 · Terminal</span>
+            </div>
           </div>
 
-          <p className="field-hint">
-            Claim Hash: <code className="mono-code">{result.claim_hash}</code>
-          </p>
+          {result.claim_hash && (
+            <div className="hash-box">
+              <code>{result.claim_hash}</code>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void copyClaimHash(result.claim_hash!)}
+                aria-label="Copy claim hash"
+              >
+                {copiedHash ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                <span>{copiedHash ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
 
-          <div className="btn-row">
+          <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+            <span className="field-hint">
+              {result.handle_verified
+                ? 'SHA-256 handle hash matched signed payload.'
+                : 'Ed25519 signature valid against node public key.'}
+            </span>
             {result.node_id && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 onClick={() => onSelectNode(result.node_id!)}
               >
-                View {result.node_handle} Profile &rarr;
+                <span>View Node Profile</span>
+                <ArrowRightIcon size={14} />
               </button>
             )}
           </div>
-        </div>
+        </article>
       )}
     </section>
   );

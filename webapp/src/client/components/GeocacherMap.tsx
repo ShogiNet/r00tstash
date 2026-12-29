@@ -2,15 +2,24 @@ import { useEffect, useState } from 'react';
 import {
   AdvancedMarker,
   APIProvider,
-  InfoWindow,
   Map as GoogleMap,
-  Pin,
   useMap,
 } from '@vis.gl/react-google-maps';
 import type { ActiveBeacon } from '../types';
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  EyeOffIcon,
+  ListIcon,
+  RadioIcon,
+  RefreshIcon,
+  XIcon,
+} from './Icons';
 
 interface GeocacherMapProps {
   onSelectNode: (nodeId: string) => void;
+  onNavigate: (path: string) => void;
+  onActiveCountChange?: (count: number) => void;
 }
 
 function FuzzyRadiusCircle({
@@ -30,11 +39,11 @@ function FuzzyRadiusCircle({
       map,
       center: { lat: beacon.fuzzed_lat, lng: beacon.fuzzed_lon },
       radius: beacon.fuzz_radius_m,
-      strokeColor: selected ? '#ffb000' : '#00ff41',
-      strokeOpacity: 0.9,
-      strokeWeight: selected ? 2.5 : 1.5,
-      fillColor: selected ? '#ffb000' : '#00ff41',
-      fillOpacity: selected ? 0.22 : 0.14,
+      strokeColor: selected ? '#F59E0B' : '#22C55E',
+      strokeOpacity: selected ? 0.85 : 0.65,
+      strokeWeight: selected ? 2 : 1.5,
+      fillColor: selected ? '#F59E0B' : '#22C55E',
+      fillOpacity: selected ? 0.16 : 0.11,
       clickable: false,
     });
     return () => {
@@ -49,15 +58,26 @@ function formatTtlRemaining(expiresIso: string): string {
   const diffMs = Date.parse(expiresIso) - Date.now();
   if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Expired';
   const mins = Math.ceil(diffMs / 60_000);
-  return `${mins} min left`;
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m left` : `${h}h left`;
+  }
+  return `${mins}m left`;
 }
 
-export function GeocacherMap({ onSelectNode }: GeocacherMapProps) {
+export function GeocacherMap({
+  onSelectNode,
+  onNavigate,
+  onActiveCountChange,
+}: GeocacherMapProps) {
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
   const mapId = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID';
 
   const [beacons, setBeacons] = useState<ActiveBeacon[]>([]);
   const [selected, setSelected] = useState<ActiveBeacon | null>(null);
+  const [showRoster, setShowRoster] = useState(false);
+  const [emptyDismissed, setEmptyDismissed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [mapsAuthError, setMapsAuthError] = useState<string | null>(null);
@@ -86,7 +106,13 @@ export function GeocacherMap({ onSelectNode }: GeocacherMapProps) {
       if (!resp.ok) {
         throw new Error(data?.error || `Failed to load active beacons (${resp.status}).`);
       }
-      setBeacons(data?.beacons ?? []);
+      const list = data?.beacons ?? [];
+      setBeacons(list);
+      onActiveCountChange?.(list.length);
+      if (selected) {
+        const stillThere = list.find((b) => b.node_id === selected.node_id) ?? null;
+        setSelected(stillThere);
+      }
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Unable to fetch live beacons.');
     } finally {
@@ -100,6 +126,7 @@ export function GeocacherMap({ onSelectNode }: GeocacherMapProps) {
       void loadActiveBeacons();
     }, 30_000);
     return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const defaultCenter =
@@ -107,201 +134,277 @@ export function GeocacherMap({ onSelectNode }: GeocacherMapProps) {
       ? { lat: beacons[0].fuzzed_lat, lng: beacons[0].fuzzed_lon }
       : { lat: 37.7749, lng: -122.4194 };
 
-  const totalSolves = beacons.reduce((sum, b) => sum + (b.ctf_solves || 0), 0);
-
   return (
-    <section>
-      <div className="page-header">
-        <h1>LIVE GEOCACHER BEACON MAP</h1>
-        <p className="page-subtitle">
-          Opt-in public r00tstash nodes only. Every coordinate is fuzzed server-side to an H3
-          resolution-8 zone (300&ndash;500&nbsp;m privacy radius) and automatically expires via TTL.
-          Nodes default to Ghost Mode and never broadcast unless enabled.
-        </p>
-      </div>
+    <section aria-label="Live Geocacher Beacon Map" className="map-hero-shell">
+      <h1 className="visually-hidden">Live Geocacher Beacon Map</h1>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span className="stat-label">Active Public Beacons</span>
-          <span className="stat-value">{beacons.length}</span>
+      {/* Floating Tactical HUD Bar */}
+      <div className="map-hud-bar">
+        <div className="map-hud-cluster">
+          <div className="hud-chip tnum">
+            <span className={beacons.length > 0 ? 'status-dot live' : 'status-dot'} />
+            <span>
+              {loading
+                ? 'Scanning beacons...'
+                : `${beacons.length} ${beacons.length === 1 ? 'public node' : 'public nodes'} live`}
+            </span>
+          </div>
+          <div className="hud-chip mono" style={{ color: 'var(--text-secondary)' }}>
+            <RadioIcon size={15} />
+            <span>300&ndash;500m &middot; H3 res-8</span>
+          </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-label">Privacy Fuzz Radius</span>
-          <span className="stat-value">300&ndash;500 m</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-label">Broadcast CTF Solves</span>
-          <span className="stat-value">{totalSolves}</span>
-        </div>
-      </div>
 
-      {fetchError && (
-        <div role="alert" className="alert-banner">
-          [ERR] {fetchError}
-        </div>
-      )}
-
-      {(!apiKey || mapsAuthError) && (
-        <div role="alert" className="alert-banner">
-          [MAP WARN]{' '}
-          {mapsAuthError ??
-            'Missing VITE_GOOGLE_MAPS_API_KEY. Configure a restricted Maps JavaScript Client Key to render the interactive map.'}
-        </div>
-      )}
-
-      <div className="panel">
-        <div className="panel-header">
-          <h2>Fuzzy Beacon Radar (Public Mode Only)</h2>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadActiveBeacons()}>
-            {loading ? 'Scanning...' : 'Refresh Beacons'}
+        <div className="map-hud-cluster">
+          {beacons.length > 0 && (
+            <button
+              type="button"
+              className="hud-chip hud-chip-btn"
+              onClick={() => {
+                setShowRoster((v) => !v);
+                setSelected(null);
+              }}
+              aria-expanded={showRoster}
+            >
+              <ListIcon size={15} />
+              <span>Roster</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="hud-chip hud-chip-btn"
+            onClick={() => void loadActiveBeacons()}
+            disabled={loading}
+          >
+            <RefreshIcon size={15} />
+            <span>{loading ? 'Refreshing' : 'Refresh'}</span>
           </button>
         </div>
+      </div>
 
-        {apiKey && !mapsAuthError ? (
+      {/* Error Alerts */}
+      {(fetchError || !apiKey || mapsAuthError) && (
+        <div className="map-error-toast">
+          {fetchError && (
+            <div role="alert" className="banner banner-error">
+              <AlertTriangleIcon className="banner-icon" />
+              <span>{fetchError}</span>
+            </div>
+          )}
+          {(!apiKey || mapsAuthError) && (
+            <div role="alert" className="banner banner-error">
+              <AlertTriangleIcon className="banner-icon" />
+              <span>
+                {mapsAuthError ??
+                  'Missing VITE_GOOGLE_MAPS_API_KEY. Configure a restricted Maps JavaScript Client Key to render the map.'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Full-Height Dark Tactical Google Map */}
+      {apiKey && !mapsAuthError && (
+        <div className="map-canvas-host">
           <APIProvider apiKey={apiKey}>
-            <div className="map-frame">
-              <GoogleMap
-                defaultCenter={defaultCenter}
-                defaultZoom={beacons.length > 0 ? 13 : 3}
-                mapId={mapId}
-                colorScheme="DARK"
-                internalUsageAttributionIds={['gmp_git_agentskills_v1']}
-                gestureHandling="greedy"
-                style={{ width: '100%', height: '100%' }}
-              >
-                {beacons.map((b) => (
+            <GoogleMap
+              defaultCenter={defaultCenter}
+              defaultZoom={beacons.length > 0 ? 13 : 3}
+              mapId={mapId}
+              colorScheme="DARK"
+              internalUsageAttributionIds={['gmp_git_agentskills_v1']}
+              gestureHandling="greedy"
+              streetViewControl={false}
+              mapTypeControl={false}
+              fullscreenControl={false}
+              clickableIcons={false}
+              style={{ width: '100%', height: '100%' }}
+              onClick={() => setSelected(null)}
+            >
+              {beacons.map((b) => {
+                const isSelected = selected?.node_id === b.node_id;
+                return (
                   <div key={b.node_id}>
-                    <FuzzyRadiusCircle
-                      beacon={b}
-                      selected={selected?.node_id === b.node_id}
-                    />
+                    <FuzzyRadiusCircle beacon={b} selected={isSelected} />
                     <AdvancedMarker
                       position={{ lat: b.fuzzed_lat, lng: b.fuzzed_lon }}
-                      title={`${b.node_handle} (${b.fuzz_radius_m}m fuzzy zone)`}
-                      onClick={() => setSelected(b)}
+                      title={`${b.node_handle} (${b.fuzz_radius_m}m privacy radius)`}
+                      onClick={() => {
+                        setShowRoster(false);
+                        setSelected(b);
+                      }}
                     >
-                      <Pin
-                        background={selected?.node_id === b.node_id ? '#ffb000' : '#00ff41'}
-                        borderColor="#030704"
-                        glyphColor="#030704"
-                        glyphText="R0"
-                      />
+                      <button
+                        type="button"
+                        className={`radar-marker${isSelected ? ' is-selected' : ''}`}
+                        aria-label={`Inspect node ${b.node_handle}`}
+                      >
+                        <span className="radar-marker-pulse" />
+                        <span className="radar-marker-core" />
+                      </button>
                     </AdvancedMarker>
                   </div>
-                ))}
-
-                {selected && (
-                  <InfoWindow
-                    position={{ lat: selected.fuzzed_lat, lng: selected.fuzzed_lon }}
-                    onCloseClick={() => setSelected(null)}
-                  >
-                    <div className="map-infowindow">
-                      <h3>{selected.node_handle}</h3>
-                      <p>
-                        <strong>Status:</strong> {selected.status_label}
-                      </p>
-                      {selected.bio && <p>{selected.bio}</p>}
-                      <p>
-                        <strong>CTF Solves:</strong> {selected.ctf_solves} &bull;{' '}
-                        <strong>Zone:</strong> ~{selected.fuzz_radius_m}m ({selected.h3_cell})
-                      </p>
-                      <p>
-                        <strong>TTL:</strong> {formatTtlRemaining(selected.expires_at)}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => onSelectNode(selected.node_id)}
-                        style={{
-                          marginTop: '6px',
-                          padding: '6px 10px',
-                          background: '#064e1f',
-                          color: '#00ff41',
-                          border: '1px solid #00ff41',
-                          cursor: 'pointer',
-                          fontFamily: 'monospace',
-                          fontWeight: 700,
-                        }}
-                      >
-                        Inspect Node Profile &rarr;
-                      </button>
-                    </div>
-                  </InfoWindow>
-                )}
-              </GoogleMap>
-            </div>
+                );
+              })}
+            </GoogleMap>
           </APIProvider>
-        ) : null}
-
-        {!loading && beacons.length === 0 && (
-          <div className="warn-banner" style={{ marginTop: '1rem' }}>
-            [GHOST MODE] No public beacons are broadcasting right now. Toggle{' '}
-            <code>Fn+G</code> on a Cardputer to switch from Ghost to Public mode, or trigger a
-            manual phone GPS beacon ping from the Owner Dashboard.
-          </div>
-        )}
-      </div>
-
-      <div className="panel">
-        <div className="panel-header">
-          <h2>Active Public Beacons Roster</h2>
-          <span className="badge">H3 RES-8 / FUZZED</span>
         </div>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-labelledby="beacons-table-caption"
-          className="table-wrapper"
+      )}
+
+      {/* Sleek Floating Obsidian Side Panel (Desktop) / Bottom Sheet (Mobile) */}
+      {selected && (
+        <aside
+          className="map-inspector-panel"
+          aria-label={`Selected node ${selected.node_handle}`}
         >
-          <table className="terminal-table">
-            <caption id="beacons-table-caption">
-              Currently active opt-in public r00tstash nodes (approximate fuzzy zones only)
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Node</th>
-                <th scope="col">Status &amp; Bio</th>
-                <th scope="col">Solves</th>
-                <th scope="col">Fuzzy Zone</th>
-                <th scope="col">Expires</th>
-              </tr>
-            </thead>
-            <tbody>
-              {beacons.length === 0 ? (
-                <tr>
-                  <td colSpan={5} data-label="Status">
-                    No active public beacons. All roaming nodes are currently in Ghost Mode.
-                  </td>
-                </tr>
-              ) : (
-                beacons.map((b) => (
-                  <tr key={b.node_id}>
-                    <th scope="row">
-                      <button
-                        type="button"
-                        className="nav-btn"
-                        onClick={() => onSelectNode(b.node_id)}
-                      >
-                        {b.node_handle} ({b.node_id})
-                      </button>
-                    </th>
-                    <td data-label="Status & Bio">
-                      <div>
-                        <strong>{b.status_label}</strong>
-                      </div>
-                      <div className="field-hint">{b.bio}</div>
-                    </td>
-                    <td data-label="Solves">{b.ctf_solves}</td>
-                    <td data-label="Fuzzy Zone">
-                      &plusmn;{b.fuzz_radius_m}m &bull; <code>{b.h3_cell}</code>
-                    </td>
-                    <td data-label="Expires">{formatTtlRemaining(b.expires_at)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div className="inspector-header">
+            <div>
+              <div className="pill pill-emerald" style={{ marginBlockEnd: '0.45rem' }}>
+                <span className="status-dot live" />
+                <span>{selected.status_label}</span>
+              </div>
+              <h2>{selected.node_handle}</h2>
+              <div className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                {selected.node_id}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="inspector-close"
+              onClick={() => setSelected(null)}
+              aria-label="Close node details"
+            >
+              <XIcon size={16} />
+            </button>
+          </div>
+
+          {selected.bio && (
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+              {selected.bio}
+            </p>
+          )}
+
+          <div className="inspector-stats">
+            <div className="inspector-stat">
+              <span className="inspector-stat-label">CTF Solves</span>
+              <span className="inspector-stat-val">{selected.ctf_solves}</span>
+            </div>
+            <div className="inspector-stat">
+              <span className="inspector-stat-label">TTL Remaining</span>
+              <span className="inspector-stat-val">{formatTtlRemaining(selected.expires_at)}</span>
+            </div>
+            <div className="inspector-stat">
+              <span className="inspector-stat-label">Privacy Radius</span>
+              <span className="inspector-stat-val">&plusmn;{selected.fuzz_radius_m} m</span>
+            </div>
+            <div className="inspector-stat">
+              <span className="inspector-stat-label">H3 Cell (Res-8)</span>
+              <span className="inspector-stat-val" style={{ fontSize: '0.75rem' }}>
+                {selected.h3_cell}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ inlineSize: '100%' }}
+            onClick={() => onSelectNode(selected.node_id)}
+          >
+            <span>Inspect Node Profile</span>
+            <ArrowRightIcon size={15} />
+          </button>
+        </aside>
+      )}
+
+      {/* Floating Roster Panel when toggled */}
+      {showRoster && !selected && beacons.length > 0 && (
+        <aside className="map-inspector-panel" aria-label="Active public beacons roster">
+          <div className="inspector-header">
+            <div>
+              <h2>Active Public Beacons</h2>
+              <div className="field-hint">Select a node to inspect its fuzzy zone</div>
+            </div>
+            <button
+              type="button"
+              className="inspector-close"
+              onClick={() => setShowRoster(false)}
+              aria-label="Close roster"
+            >
+              <XIcon size={16} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {beacons.map((b) => (
+              <button
+                key={b.node_id}
+                type="button"
+                className="btn btn-ghost"
+                style={{
+                  inlineSize: '100%',
+                  justifyContent: 'space-between',
+                  padding: '0.65rem 0.8rem',
+                  minBlockSize: 'auto',
+                  textAlign: 'start',
+                }}
+                onClick={() => {
+                  setShowRoster(false);
+                  setSelected(b);
+                }}
+              >
+                <div>
+                  <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{b.node_handle}</div>
+                  <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    {b.node_id} &middot; {b.ctf_solves} solves
+                  </div>
+                </div>
+                <span className="pill pill-emerald">{formatTtlRemaining(b.expires_at)}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
+
+      {/* Clean Floating Empty-State Overlay when 0 Public Beacons Active */}
+      {!loading && beacons.length === 0 && !emptyDismissed && !fetchError && (
+        <div className="map-empty-overlay" role="status" aria-live="polite">
+          <div className="map-empty-head">
+            <div className="map-empty-title">
+              <EyeOffIcon size={17} style={{ color: 'var(--amber)' }} />
+              <span>All Nodes in Ghost Mode</span>
+            </div>
+            <button
+              type="button"
+              className="inspector-close"
+              onClick={() => setEmptyDismissed(true)}
+              aria-label="Dismiss overlay"
+            >
+              <XIcon size={15} />
+            </button>
+          </div>
+          <p className="map-empty-copy">
+            No public beacons are broadcasting right now. Every Cardputer defaults to Ghost Mode
+            for privacy. Press <kbd className="kbd-chip">Fn+G</kbd> on your hardware to opt in, or
+            trigger a fuzzed 300&ndash;500m phone GPS ping from the Owner Console.
+          </p>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => onNavigate('/dashboard')}
+            >
+              Open Owner Console
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onNavigate('/about')}
+            >
+              Deploy a Node
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
