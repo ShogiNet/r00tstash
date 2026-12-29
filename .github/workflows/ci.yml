@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware-build:
+    name: Firmware Build (Universal Cardputer v1.1 & ADV)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO toolchain and libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio
+
+      - name: Build universal Cardputer firmware
+        working-directory: firmware
+        run: pio run
+
+      - name: Package M5Launcher universal .bin
+        run: |
+          cp firmware/.pio/build/cardputer/firmware.bin firmware/r00tstash-cardputer-universal.bin
+          ls -lh firmware/r00tstash-cardputer-universal.bin
+          sha256sum firmware/r00tstash-cardputer-universal.bin
+
+      - name: Upload r00tstash-cardputer-universal.bin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: r00tstash-cardputer-universal.bin
+          path: firmware/r00tstash-cardputer-universal.bin
+          if-no-files-found: error
+
+  firmware-host-tests:
+    name: Firmware Host C++17 Security & Crypto Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache host-test PlatformIO libraries
+        uses: actions/cache@v4
+        with:
+          path: firmware/.pio/libdeps/cardputer
+          key: host-libdeps-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Install PlatformIO and host-test library dependencies
+        run: |
+          if [ ! -d firmware/.pio/libdeps/cardputer/Crypto ] || [ ! -d firmware/.pio/libdeps/cardputer/ArduinoJson ]; then
+            pip install --upgrade platformio
+            mkdir -p firmware/.pio/libdeps/cardputer
+            pio pkg install -g --storage-dir firmware/.pio/libdeps/cardputer \
+              -l "bblanchon/ArduinoJson@^7.3.0" \
+              -l "rweather/Crypto@^0.4.0"
+          fi
+
+      - name: Run C++17 host test suite
+        run: bash firmware/test/run_host_tests.sh
+
+      - name: Upload host test binary for cross-language CLI tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: r00t-host-tests-bin
+          path: firmware/.pio/host_tests/r00t_host_tests
+          retention-days: 1
+          if-no-files-found: error
+
+  decrypt-vault-tests:
+    name: Offline Decrypt-Vault CLI Tests
+    runs-on: ubuntu-latest
+    needs: firmware-host-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: tools/decrypt-vault/package-lock.json
+
+      - name: Download compiled C++ host test binary
+        uses: actions/download-artifact@v4
+        with:
+          name: r00t-host-tests-bin
+          path: firmware/.pio/host_tests
+
+      - name: Mark host test binary executable
+        run: chmod +x firmware/.pio/host_tests/r00t_host_tests
+
+      - name: Install dependencies, typecheck, and run CLI + cross-language tests
+        working-directory: tools/decrypt-vault
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  webapp-tests:
+    name: Webapp Typecheck, Build & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if /webapp is present
+        id: check-webapp
+        run: |
+          if [ -f webapp/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping webapp-tests: webapp/package.json not found."
+          fi
+
+      - name: Set up Node.js
+        if: steps.check-webapp.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install webapp dependencies
+        if: steps.check-webapp.outputs.present == 'true'
+        working-directory: webapp
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Typecheck webapp
+        if: steps.check-webapp.outputs.present == 'true'
+        working-directory: webapp
+        run: npm run typecheck
+
+      - name: Build webapp
+        if: steps.check-webapp.outputs.present == 'true'
+        working-directory: webapp
+        run: npm run build
+
+      - name: Run webapp tests
+        if: steps.check-webapp.outputs.present == 'true'
+        working-directory: webapp
+        run: npm test
