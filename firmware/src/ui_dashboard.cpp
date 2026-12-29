@@ -8,19 +8,20 @@ namespace r00t {
 void UiDashboard::showBootSplash(const RuntimeStats& stats) {
     auto& d = M5Cardputer.Display;
     d.fillScreen(theme::BG_BLACK);
+    d.setTextWrap(false);
     d.setTextFont(1);
     d.setTextSize(1);
     d.setTextColor(theme::PHOSPHOR, theme::BG_BLACK);
 
-    d.setCursor(6, 12);
+    d.setCursor(0, 12);
     d.print("       ___   ___  _       _           _");
-    d.setCursor(6, 22);
+    d.setCursor(0, 22);
     d.print(" _ __ / _ \\ / _ \\| |_ ___| |_ __ _ __| |");
-    d.setCursor(6, 32);
+    d.setCursor(0, 32);
     d.print("| '__| | | | | | | __/ __| __/ _` / _` |");
-    d.setCursor(6, 42);
+    d.setCursor(0, 42);
     d.print("| |  | |_| | |_| | |_\\__ \\ || (_| \\__ \\|");
-    d.setCursor(6, 52);
+    d.setCursor(0, 52);
     d.print("|_|   \\___/ \\___/ \\__|___/\\__\\__,_|___/");
 
     d.drawFastHLine(6, 68, theme::SCREEN_W - 12, theme::MUTED_GREEN);
@@ -136,12 +137,12 @@ void UiDashboard::renderLiveStats(const NodeConfig& cfg, const RuntimeStats& sta
     d.setTextColor(theme::PHOSPHOR, theme::BG_BLACK);
     d.setCursor(3, 17);
     d.print("NODE: ");
-    d.print(truncate(cfg.node_handle, 33));
+    d.print(truncate(cfg.node_handle, 32));
 
     // Row 2: SSID + Active TX Power
     d.setCursor(3, 28);
     d.print("SSID: ");
-    d.print(truncate(cfg.wifi.ssid, 23));
+    d.print(truncate(cfg.wifi.ssid, 21));
 
     char tx_buf[12];
     snprintf(tx_buf, sizeof(tx_buf), "%.1fdBm%s",
@@ -219,10 +220,10 @@ void UiDashboard::renderLiveStats(const NodeConfig& cfg, const RuntimeStats& sta
         d.print("[OK] VAULT SEEDED // READY FOR DEPLOY");
     }
 
-    // Row 8: Footer Keybindings (y=123)
+    // Row 8: Footer Keybindings (y=123, 39 chars * 6 = 234 px inside 240 px)
     d.setTextColor(theme::DIM_GREEN, theme::BG_BLACK);
-    d.setCursor(2, 123);
-    d.print("[Tab]View [Fn+C]Conv [Fn+S]Sync [Fn+G]Bc");
+    d.setCursor(3, 123);
+    d.print("[Tab]View [Fn+C]Cnv [Fn+S]Syn [Fn+G]Bcn");
 
     d.endWrite();
 }

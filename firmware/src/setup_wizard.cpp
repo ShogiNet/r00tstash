@@ -8,6 +8,7 @@ namespace r00t {
 void SetupWizard::drawWizardHeader(const char* title, const char* step_badge) {
     auto& d = M5Cardputer.Display;
     d.fillScreen(theme::BG_BLACK);
+    d.setTextWrap(false);
     d.setTextFont(1);
     d.setTextSize(1);
 
@@ -26,21 +27,23 @@ void SetupWizard::drawWizardHeader(const char* title, const char* step_badge) {
     d.drawFastHLine(0, 31, theme::SCREEN_W, theme::MUTED_GREEN);
 }
 
-String SetupWizard::promptTextField(const char*   title,
-                                    const char*   hint,
-                                    const String& initial_value,
-                                    size_t        min_len,
-                                    size_t        max_len,
-                                    bool          numeric_only,
-                                    bool          masked,
-                                    const char*   step_badge,
-                                    const String& error_banner) {
-    auto&  d            = M5Cardputer.Display;
-    String value        = initial_value;
-    String local_error  = error_banner;
-    bool   needs_redraw = true;
-    bool   cursor_on    = true;
-    uint32_t last_blink = millis();
+SetupWizard::PromptResult SetupWizard::promptTextField(const char*   title,
+                                                       const char*   hint,
+                                                       String&       in_out_value,
+                                                       size_t        min_len,
+                                                       size_t        max_len,
+                                                       bool          numeric_only,
+                                                       bool          masked,
+                                                       bool          allow_back,
+                                                       const char*   step_badge,
+                                                       const char*   enter_label,
+                                                       const String& error_banner) {
+    auto&    d            = M5Cardputer.Display;
+    String   value        = in_out_value;
+    String   local_error  = error_banner;
+    bool     needs_redraw = true;
+    bool     cursor_on    = true;
+    uint32_t last_blink   = millis();
 
     // Debounce any key still held from previous step
     delay(150);
@@ -58,8 +61,22 @@ String SetupWizard::promptTextField(const char*   title,
         if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
             auto st = M5Cardputer.Keyboard.keysState();
 
-            // Fn + Backspace clears field rapidly
-            if (st.fn && st.del) {
+            // Check Esc (Cardputer top-left Esc/`/~ key, both bare and Fn+Esc)
+            bool esc_pressed = false;
+            for (char c : st.word) {
+                if (c == 0x1B || c == '`' || (st.fn && c == '~')) {
+                    esc_pressed = true;
+                    break;
+                }
+            }
+
+            if (esc_pressed) {
+                if (allow_back) {
+                    in_out_value = value;
+                    return PromptResult::BACK;
+                }
+            } else if (st.fn && st.del) {
+                // Fn + Backspace clears field rapidly
                 value        = "";
                 local_error  = "";
                 needs_redraw = true;
@@ -74,12 +91,16 @@ String SetupWizard::promptTextField(const char*   title,
                     local_error  = "Min length: " + String(min_len) + " chars";
                     needs_redraw = true;
                 } else {
-                    return value;
+                    in_out_value = value;
+                    return PromptResult::SUBMIT;
                 }
             } else if (!st.fn) {
                 for (char c : st.word) {
                     if (value.length() >= max_len) {
                         break;
+                    }
+                    if (c == '`' || c == 0x1B) {
+                        continue;
                     }
                     if (numeric_only) {
                         if (c >= '0' && c <= '9') {
@@ -103,7 +124,7 @@ String SetupWizard::promptTextField(const char*   title,
             d.setCursor(4, 37);
             d.print(hint);
 
-            // Input box
+            // Input box (232x24 px inside 240x135)
             d.drawRect(4, 52, theme::SCREEN_W - 8, 24, theme::PHOSPHOR);
             d.fillRect(5, 53, theme::SCREEN_W - 10, 22, theme::BG_BLACK);
 
@@ -143,8 +164,12 @@ String SetupWizard::promptTextField(const char*   title,
 
             d.drawFastHLine(0, 114, theme::SCREEN_W, theme::MUTED_GREEN);
             d.setTextColor(theme::DIM_GREEN, theme::BG_BLACK);
-            d.setCursor(4, 120);
-            d.print("[Enter] Next  [Del] Edit  [Fn+Del] Clear");
+            d.setCursor(4, 121);
+            if (allow_back) {
+                d.printf("[Enter]%s [Esc]Back [Fn+Del]Clr", enter_label);
+            } else {
+                d.printf("[Enter]%s [Del]Edit [Fn+Del]Clr", enter_label);
+            }
 
             needs_redraw = false;
         }
@@ -163,54 +188,68 @@ void SetupWizard::runOneTimeBackupKeyScreen(NvsVault& vault) {
 
     auto& d = M5Cardputer.Display;
     d.fillScreen(theme::BG_BLACK);
+    d.setTextWrap(false);
     d.setTextFont(1);
     d.setTextSize(1);
 
-    // Warning banner
+    // Warning banner (34 chars * 6 = 204 px, centered cleanly in 240 px)
     d.fillRect(0, 0, theme::SCREEN_W, 13, theme::WARN_AMBER);
     d.setTextColor(theme::BG_BLACK, theme::WARN_AMBER);
-    d.setCursor(6, 3);
+    d.setCursor(18, 3);
     d.print("!! BACKUP KEY (SHOWN ONCE ONLY) !!");
 
-    // Left-side QR code on white quiet zone (84x84 px)
-    d.fillRect(4, 17, 86, 86, theme::TEXT_WHITE);
-    d.qrcode(qr_payload.c_str(), 7, 20, 80, 5);
+    // Left-side QR code on white quiet zone (84x84 px box: x=4..88, y=17..101)
+    d.fillRect(4, 17, 84, 84, theme::TEXT_WHITE);
+    d.qrcode(qr_payload.c_str(), 7, 20, 78, 5);
 
-    // Right-side formatted Crockford Base32 groups (wrap ~19 chars per line)
+    // Right-side formatted Crockford Base32 groups (x=94..238 => 24 chars max).
+    // Split on '-' boundaries with 4 groups (19 chars = 114 px) per line so groups never wrap over QR.
     d.setTextColor(theme::PHOSPHOR, theme::BG_BLACK);
-    int y = 18;
-    size_t pos = 0;
-    while (pos < grouped_b32.length() && y <= 68) {
-        size_t take = 20;
-        if (pos + take > grouped_b32.length()) {
-            take = grouped_b32.length() - pos;
+    int    y            = 18;
+    String current_line = "";
+    int    groups_on_ln = 0;
+    size_t start        = 0;
+    while (start < grouped_b32.length()) {
+        int dash = grouped_b32.indexOf('-', static_cast<unsigned int>(start));
+        String grp = (dash < 0) ? grouped_b32.substring(start) : grouped_b32.substring(start, dash);
+        if (groups_on_ln > 0) {
+            current_line += "-";
         }
-        String line = grouped_b32.substring(pos, pos + take);
-        if (line.startsWith("-")) {
-            line = line.substring(1);
+        current_line += grp;
+        groups_on_ln++;
+
+        bool is_last = (dash < 0);
+        if (groups_on_ln == 4 || is_last) {
+            if (y <= 58) {
+                d.setCursor(94, y);
+                d.print(current_line);
+                y += 10;
+            }
+            current_line = "";
+            groups_on_ln = 0;
         }
-        d.setCursor(96, y);
-        d.print(line);
-        pos += take;
-        y += 10;
+        if (is_last) {
+            break;
+        }
+        start = static_cast<size_t>(dash) + 1;
     }
 
     d.setTextColor(theme::WARN_AMBER, theme::BG_BLACK);
-    d.setCursor(96, 78);
+    d.setCursor(94, 62);
     d.print("CHK: ");
     d.print(checksum);
 
     d.setTextColor(theme::DIM_GREEN, theme::BG_BLACK);
-    d.setCursor(96, 90);
+    d.setCursor(94, 76);
     d.print("Save offline now!");
-    d.setCursor(96, 99);
+    d.setCursor(94, 86);
     d.print("Never shown again.");
 
-    // Hold-Enter 2s confirmation progress bar
+    // Hold-Enter 2s confirmation progress bar (32 chars * 6 = 192 px, centered at x=24)
     d.setTextColor(theme::PHOSPHOR, theme::BG_BLACK);
-    d.setCursor(4, 108);
+    d.setCursor(24, 107);
     d.print("[HOLD ENTER 2s TO CONFIRM SAVED]");
-    d.drawRect(4, 120, theme::SCREEN_W - 8, 10, theme::PHOSPHOR);
+    d.drawRect(4, 119, theme::SCREEN_W - 8, 10, theme::PHOSPHOR);
 
     delay(250);  // Clear any prior Enter press
 
@@ -231,7 +270,7 @@ void SetupWizard::runOneTimeBackupKeyScreen(NvsVault& vault) {
             uint32_t elapsed = millis() - hold_start;
             int bar_w = static_cast<int>((min(elapsed, kHoldTargetMs) * (theme::SCREEN_W - 12)) / kHoldTargetMs);
             if (bar_w != last_bar_w) {
-                d.fillRect(6, 122, bar_w, 6, theme::PHOSPHOR);
+                d.fillRect(6, 121, bar_w, 6, theme::PHOSPHOR);
                 last_bar_w = bar_w;
             }
             if (elapsed >= kHoldTargetMs) {
@@ -241,7 +280,7 @@ void SetupWizard::runOneTimeBackupKeyScreen(NvsVault& vault) {
         } else if (holding) {
             holding    = false;
             last_bar_w = 0;
-            d.fillRect(6, 122, theme::SCREEN_W - 12, 6, theme::BG_BLACK);
+            d.fillRect(6, 121, theme::SCREEN_W - 12, 6, theme::BG_BLACK);
         }
 
         delay(20);
@@ -251,101 +290,157 @@ void SetupWizard::runOneTimeBackupKeyScreen(NvsVault& vault) {
 bool SetupWizard::run(NodeConfig& cfg, NvsVault& vault, StorageSD& storage, RuntimeStats& stats) {
     const char* total_steps = vault.isBackupKeyShown() ? "4" : "5";
 
-    // Step 1: Node Name
-    String badge1 = String("1/") + total_steps;
-    String node_name = promptTextField(
-        "Node Name",
-        "e.g. Shogi's r00tstash",
-        cfg.node_handle.length() > 0 ? cfg.node_handle : String(DEFAULT_NODE_HANDLE),
-        2,
-        28,
-        false,
-        false,
-        badge1.c_str());
-    node_name.trim();
-    if (node_name.length() >= 2) {
-        cfg.node_handle = node_name;
-    }
+    // Draft fields preserved across Esc back-navigation
+    String node_name = cfg.node_handle.length() > 0 ? cfg.node_handle : String(DEFAULT_NODE_HANDLE);
+    String ssid      = cfg.wifi.ssid.length() > 0 ? cfg.wifi.ssid : String(DEFAULT_WIFI_SSID);
 
-    // Step 2: Wi-Fi SSID (default R00T_ST4SH // [PWN_M3])
-    String badge2 = String("2/") + total_steps;
-    String ssid = promptTextField(
-        "Wi-Fi AP SSID",
-        "Default: R00T_ST4SH // [PWN_M3]",
-        cfg.wifi.ssid.length() > 0 ? cfg.wifi.ssid : String(DEFAULT_WIFI_SSID),
-        1,
-        32,
-        false,
-        false,
-        badge2.c_str());
-    ssid.trim();
-    if (ssid.length() >= 1) {
-        cfg.wifi.ssid = ssid;
+    uint32_t initial_mb = static_cast<uint32_t>(cfg.quotas.max_per_mac_bytes / (1024ULL * 1024ULL));
+    if (initial_mb < 5 || initial_mb > 512) {
+        initial_mb = 25;
     }
+    String   quota_str = String(initial_mb);
+    uint32_t chosen_mb = initial_mb;
+    String   limit_err;
 
-    // Step 3: Per-User Upload Limit (MB)
-    String badge3 = String("3/") + total_steps;
-    uint32_t current_mb = static_cast<uint32_t>(cfg.quotas.max_per_mac_bytes / (1024ULL * 1024ULL));
-    if (current_mb < 5 || current_mb > 512) {
-        current_mb = 25;
-    }
-    String limit_err;
-    uint32_t chosen_mb = current_mb;
-    while (true) {
-        String raw_mb = promptTextField(
-            "Per-User Upload Limit (MB)",
-            "Range: 5 - 512 MB (default 25)",
-            String(chosen_mb),
-            1,
-            3,
-            true,
-            false,
-            badge3.c_str(),
-            limit_err);
-        long parsed = raw_mb.toInt();
-        if (parsed >= 5 && parsed <= 512) {
-            chosen_mb = static_cast<uint32_t>(parsed);
-            break;
+    String pin1;
+    String pin2;
+    String pin_err;
+
+    int step = 0;
+    while (step < 5) {
+        if (step == 0) {
+            // Step 1: Node Name
+            String badge1 = String("1/") + total_steps;
+            promptTextField(
+                "Node Name",
+                "e.g. Shogi's r00tstash",
+                node_name,
+                2,
+                28,
+                false,
+                false,
+                false,
+                badge1.c_str(),
+                "Next");
+            node_name.trim();
+            if (node_name.length() >= 2) {
+                step = 1;
+            }
+        } else if (step == 1) {
+            // Step 2: Wi-Fi SSID (default R00T_ST4SH // [PWN_M3])
+            String badge2 = String("2/") + total_steps;
+            PromptResult res = promptTextField(
+                "Wi-Fi AP SSID",
+                "Default: R00T_ST4SH // [PWN_M3]",
+                ssid,
+                1,
+                32,
+                false,
+                false,
+                true,
+                badge2.c_str(),
+                "Next");
+            if (res == PromptResult::BACK) {
+                step = 0;
+            } else {
+                ssid.trim();
+                if (ssid.length() >= 1) {
+                    step = 2;
+                }
+            }
+        } else if (step == 2) {
+            // Step 3: Per-User Upload Limit (MB)
+            String badge3 = String("3/") + total_steps;
+            PromptResult res = promptTextField(
+                "Per-User Upload Limit (MB)",
+                "Range: 5 - 512 MB (default 25)",
+                quota_str,
+                1,
+                3,
+                true,
+                false,
+                true,
+                badge3.c_str(),
+                "Next",
+                limit_err);
+            if (res == PromptResult::BACK) {
+                limit_err = "";
+                step      = 1;
+            } else {
+                long parsed = quota_str.toInt();
+                if (parsed >= 5 && parsed <= 512) {
+                    chosen_mb = static_cast<uint32_t>(parsed);
+                    quota_str = String(chosen_mb);
+                    limit_err = "";
+                    step      = 3;
+                } else {
+                    limit_err = "Enter value between 5 and 512 MB";
+                }
+            }
+        } else if (step == 3) {
+            // Step 4a: Set Admin PIN (stored strictly as PBKDF2-HMAC-SHA256 hash in ESP32-S3 NVS)
+            String badge4 = String("4/") + total_steps;
+            PromptResult res = promptTextField(
+                "Set Admin PIN (NVS Only)",
+                "4-16 chars (never saved to SD)",
+                pin1,
+                4,
+                16,
+                false,
+                true,
+                true,
+                badge4.c_str(),
+                "Next",
+                pin_err);
+            if (res == PromptResult::BACK) {
+                pin_err = "";
+                step    = 2;
+            } else {
+                pin_err = "";
+                pin2    = "";
+                step    = 4;
+            }
+        } else if (step == 4) {
+            // Step 4b: Confirm Admin PIN
+            String badge4 = String("4/") + total_steps;
+            PromptResult res = promptTextField(
+                "Confirm Admin PIN",
+                "Re-enter Admin PIN to verify",
+                pin2,
+                4,
+                16,
+                false,
+                true,
+                true,
+                badge4.c_str(),
+                "Save");
+            if (res == PromptResult::BACK) {
+                pin2    = "";
+                pin_err = "";
+                step    = 3;
+            } else if (pin1 == pin2) {
+                if (vault.setAdminPin(pin1)) {
+                    pin1 = "";
+                    pin2 = "";
+                    step = 5;
+                } else {
+                    pin_err = "NVS write error, retry";
+                    step    = 3;
+                }
+            } else {
+                pin2    = "";
+                pin_err = "PINs did not match, try again";
+                step    = 3;
+            }
         }
-        limit_err = "Enter value between 5 and 512 MB";
     }
+
+    // Commit validated settings
+    cfg.node_handle              = node_name;
+    cfg.wifi.ssid                = ssid;
     cfg.quotas.max_per_mac_bytes = static_cast<uint64_t>(chosen_mb) * 1024ULL * 1024ULL;
     if (cfg.quotas.max_single_file_bytes > cfg.quotas.max_per_mac_bytes) {
         cfg.quotas.max_single_file_bytes = cfg.quotas.max_per_mac_bytes;
-    }
-
-    // Step 4: Admin PIN (stored strictly as PBKDF2-HMAC-SHA256 hash in ESP32-S3 NVS)
-    String badge4 = String("4/") + total_steps;
-    String pin_err;
-    while (true) {
-        String pin1 = promptTextField(
-            "Set Admin PIN (NVS Only)",
-            "4-16 chars (never saved to SD)",
-            "",
-            4,
-            16,
-            false,
-            true,
-            badge4.c_str(),
-            pin_err);
-        String pin2 = promptTextField(
-            "Confirm Admin PIN",
-            "Re-enter Admin PIN to verify",
-            "",
-            4,
-            16,
-            false,
-            true,
-            badge4.c_str());
-
-        if (pin1 == pin2) {
-            if (vault.setAdminPin(pin1)) {
-                break;
-            }
-            pin_err = "NVS write error, retry";
-        } else {
-            pin_err = "PINs did not match, try again";
-        }
     }
 
     // Step 5: One-time backup master key recovery screen (first boot only)
@@ -371,6 +466,7 @@ bool SetupWizard::run(NodeConfig& cfg, NvsVault& vault, StorageSD& storage, Runt
     // Confirmation splash
     auto& d = M5Cardputer.Display;
     d.fillScreen(theme::BG_BLACK);
+    d.setTextWrap(false);
     d.setTextFont(1);
     d.setTextSize(1);
     d.setTextColor(theme::PHOSPHOR, theme::BG_BLACK);

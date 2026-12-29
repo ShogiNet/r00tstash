@@ -34,53 +34,72 @@ inline String renderBriefingLobbyHtml(const NodeConfig& cfg, const String& ap_ip
     const String safe_hub   = escapeHtml(String(DEFAULT_HUB_URL));
 
     String html;
-    html.reserve(6400);
+    html.reserve(7200);
     html += F(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        "<title>r00tstash // OFFLINE BRIEFING</title><style>"
-        "*{box-sizing:border-box}body{margin:0;padding:14px;background:#000;color:#00ff41;"
-        "font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}"
-        ".w{max-width:460px;margin:0 auto;border:1px solid #005f1a;padding:14px;background:#030a04}"
-        ".al{background:#ffb000;color:#000;font-weight:700;padding:10px;text-align:center;margin-bottom:12px;border:1px solid #ffd266}"
-        "h1{margin:0 0 6px;font-size:18px;letter-spacing:.5px}.sub{color:#7dff9a;font-size:12px;margin:0 0 12px}"
-        ".box{border:1px solid #005f1a;padding:10px;margin:10px 0;background:#000}"
-        ".lbl{font-size:11px;color:#7dff9a;text-transform:uppercase;margin-bottom:6px}"
-        ".row{display:flex;gap:8px;align-items:center}.url{flex:1;background:#051408;color:#00ff41;"
-        "border:1px solid #00ff41;padding:9px;font:inherit;font-weight:700;min-width:0}"
-        "button{background:#00ff41;color:#000;border:0;padding:10px 12px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}"
-        "button:active{background:#7dff9a}.steps{margin:6px 0 0;padding-left:18px;color:#d6ffdf}"
-        ".steps li{margin:5px 0}.qr{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}"
-        ".qr svg{border:4px solid #fff;display:block;max-width:100%;height:auto}"
-        ".sm{font-size:12px;color:#9ef7b0}.ok{color:#ffb000;font-size:12px;min-height:16px;margin-top:6px}"
+        "<title>r00tstash // Offline Briefing</title><style>"
+        "*{box-sizing:border-box}"
+        "body{margin:0;padding:14px;background:#090b0e;color:#e6edf3;"
+        "font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"
+        "-webkit-font-smoothing:antialiased}"
+        ".w{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:12px}"
+        ".al{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.35);"
+        "border-radius:10px;padding:10px 12px;font:600 12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+        "text-align:center;letter-spacing:.3px}"
+        ".hd{background:#111419;border:1px solid #232933;border-radius:10px;padding:14px}"
+        ".brand{display:flex;align-items:center;gap:8px;font:700 17px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}"
+        ".dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.2);flex-shrink:0}"
+        ".sub{color:#8b949e;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:6px 0 0;word-break:break-word}"
+        ".box{background:#111419;border:1px solid #232933;border-radius:10px;padding:14px}"
+        ".lbl{font:600 11px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8b949e;"
+        "text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px}"
+        ".cp{display:flex;flex-direction:column;gap:8px;width:100%}"
+        ".url{width:100%;background:#181c23;color:#e6edf3;border:1px solid #323a47;border-radius:6px;"
+        "padding:10px 11px;font:600 13px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+        "letter-spacing:-.2px;outline:none}"
+        ".url:focus{border-color:#22c55e}"
+        "button{width:100%;background:#22c55e;color:#041209;border:0;border-radius:6px;padding:10px 12px;"
+        "font:600 13px/1.2 inherit;min-height:40px;cursor:pointer}"
+        "button:active{background:#16a34a}"
+        "button.sec{background:#181c23;color:#e6edf3;border:1px solid #323a47}"
+        "button.sec:active{border-color:#22c55e;color:#22c55e}"
+        ".steps{margin:12px 0 0;padding-left:18px;color:#8b949e;font-size:13px}"
+        ".steps li{margin:6px 0}.steps b{color:#e6edf3}"
+        ".qr{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}"
+        ".qrf{background:#fff;padding:8px;border-radius:8px;display:inline-flex}"
+        ".qrf svg{display:block;max-width:100%;height:auto}"
+        ".sm{font-size:12px;color:#8b949e;line-height:1.45}"
+        ".ok{color:#22c55e;font:600 12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:16px;margin-top:8px}"
         "</style></head><body><div class=\"w\">"
-        "<div class=\"al\">[!] NO INTERNET ACCESS // OFFLINE NODE</div>"
-        "<h1>&gt; r00tstash // BRIEFING LOBBY</h1>"
+        "<div class=\"al\">NO INTERNET ACCESS &middot; OFFLINE LOCAL NODE</div>"
+        "<div class=\"hd\"><div class=\"brand\"><span class=\"dot\"></span>r00tstash // Briefing Lobby</div>"
         "<p class=\"sub\">NODE: ");
     html += safe_node;
     html += F(" &middot; SSID: ");
     html += safe_ssid;
     html += F(
-        "</p><div class=\"box\"><div class=\"lbl\">1. Open in a Real Phone Browser</div>"
-        "<div class=\"row\"><input id=\"u1\" class=\"url\" readonly value=\"");
+        "</p></div><div class=\"box\"><div class=\"lbl\">1. Open in a Real Phone Browser</div>"
+        "<div class=\"cp\"><input id=\"u1\" class=\"url\" readonly value=\"");
     html += safe_local;
     html += F(
-        "\"><button type=\"button\" onclick=\"cp('u1','Local IP copied!')\">COPY IP</button></div>"
+        "\"><button type=\"button\" onclick=\"cp('u1','Local IP copied!')\">Copy Local IP</button></div>"
         "<ol class=\"steps\">"
         "<li><b>iOS:</b> Tap <b>Cancel</b> &rarr; <b>Use Without Internet</b>, then open <b>Safari</b>.</li>"
-        "<li><b>Android:</b> Keep this Wi-Fi connection (ignore \"No Internet\"), then open <b>Chrome</b>.</li>"
+        "<li><b>Android:</b> Keep this Wi-Fi connection (ignore &ldquo;No Internet&rdquo;), then open <b>Chrome</b>.</li>"
         "<li>Paste <b>");
     html += safe_local;
     html += F(
-        "</b> in your real browser to start the 3-stage Mobile CTF &amp; earn Member access.</li>"
+        "</b> in your real browser to solve the 3-stage Mobile CTF &amp; unlock The Vault.</li>"
         "</ol><div id=\"st\" class=\"ok\"></div></div>"
-        "<div class=\"box qr\"><div class=\"lbl\">2. Cloud Hub &amp; Claim Redemption (When Back Online)</div>");
+        "<div class=\"box qr\"><div class=\"lbl\" style=\"margin-bottom:2px\">2. Cloud Hub &amp; Claim Redemption</div>"
+        "<div class=\"qrf\">");
     html += qr_svg;
-    html += F("<div class=\"row\" style=\"width:100%\"><input id=\"u2\" class=\"url\" readonly value=\"");
+    html += F("</div><div class=\"cp\"><input id=\"u2\" class=\"url\" readonly value=\"");
     html += safe_hub;
     html += F(
-        "\"><button type=\"button\" onclick=\"cp('u2','Hub URL copied!')\">COPY URL</button></div>"
-        "<div class=\"sm\">Bookmark or scan later once back on cellular/Wi-Fi to redeem your Ed25519 Proof-of-Pwn code.</div>"
+        "\"><button type=\"button\" class=\"sec\" onclick=\"cp('u2','Hub URL copied!')\">Copy Hub URL</button></div>"
+        "<div class=\"sm\">Bookmark or scan later once back online to redeem your Ed25519 Proof-of-Pwn code.</div>"
         "</div></div><script>"
         "function cp(id,m){var e=document.getElementById(id);e.focus();e.select();try{e.setSelectionRange(0,99);}catch(_){}"
         "var ok=false;try{ok=document.execCommand('copy');}catch(_){}"
@@ -97,92 +116,126 @@ static const char kPortalHtml[] PROGMEM = R"R00T_HTML(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>r00tstash // OFFLINE TERMINAL</title>
+<title>r00tstash // Offline Node</title>
 <style>
 *{box-sizing:border-box}
-:root{--bg:#000;--panel:#040d06;--fg:#00ff41;--dim:#72d98a;--grid:#005f1a;--warn:#ffb000;--err:#ff3131}
-body{margin:0;padding:10px 10px 76px;background:var(--bg);color:var(--fg);font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.wrap{max-width:720px;margin:0 auto}
-.top{border:1px solid var(--grid);background:var(--panel);padding:10px;margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
-.brand{font-weight:700;font-size:16px}
-.badge{display:inline-block;padding:2px 7px;border:1px solid var(--fg);font-size:11px;font-weight:700}
-.badge.warn{border-color:var(--warn);color:var(--warn)}
-.badge.admin{border-color:var(--err);color:var(--err)}
-.badge.sysop{background:var(--fg);color:#000;border-color:var(--fg)}
-.nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.nav button,.btn{background:#061a0a;color:var(--fg);border:1px solid var(--fg);padding:8px 11px;font:inherit;font-weight:700;cursor:pointer;min-height:38px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
-.nav button.on,.btn.pri{background:var(--fg);color:#000}
-.btn.warn{border-color:var(--warn);color:var(--warn)}
-.btn.err{border-color:var(--err);color:var(--err)}
-.btn.sm{padding:5px 8px;min-height:30px;font-size:12px}
-.card{border:1px solid var(--grid);background:var(--panel);padding:12px;margin-bottom:10px}
-.card h2{margin:0 0 8px;font-size:15px;border-bottom:1px solid var(--grid);padding-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.prog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
-.st{border:1px solid var(--grid);padding:6px;text-align:center;font-size:11px;color:var(--dim)}
-.st.done{border-color:var(--fg);background:#07240d;color:var(--fg);font-weight:700}
-.st.cur{border-color:var(--warn);color:var(--warn)}
-.banner{border:1px solid var(--warn);background:#171000;color:var(--warn);padding:10px;margin-bottom:10px;font-size:12px}
-.banner.ro{border-color:var(--err);background:#1a0404;color:var(--err)}
-.bar-bg{width:100%;height:10px;background:#021005;border:1px solid var(--grid);margin:6px 0}
-.bar-fg{height:100%;background:var(--fg);width:0%;transition:width .2s}
+:root{
+  color-scheme:dark;
+  --bg:#090b0e;--card:#111419;--el:#181c23;
+  --bd:#232933;--bds:#323a47;
+  --fg:#e6edf3;--dim:#8b949e;--mut:#6e7681;
+  --ac:#22c55e;--ach:#16a34a;--acs:rgba(34,197,94,.12);--acb:rgba(34,197,94,.35);
+  --warn:#f59e0b;--warns:rgba(245,158,11,.12);--warnb:rgba(245,158,11,.35);
+  --err:#ef4444;--errs:rgba(239,68,68,.12);--errb:rgba(239,68,68,.35);
+  --sans:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+}
+html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+body{padding:12px 12px 86px}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+code{background:var(--el);border:1px solid var(--bd);border-radius:4px;padding:1px 5px;color:#86efac}
+.wrap{max-width:740px;margin:0 auto}
+.top{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.brand{font:700 16px/1.2 var(--mono);letter-spacing:-.2px;display:flex;align-items:center;gap:8px;color:var(--fg)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px rgba(34,197,94,.2);flex-shrink:0}
+.badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;border:1px solid var(--acb);background:var(--acs);color:var(--ac);font:600 11px/1.2 var(--mono);letter-spacing:.3px}
+.badge.warn{border-color:var(--warnb);background:var(--warns);color:var(--warn)}
+.badge.admin{border-color:var(--errb);background:var(--errs);color:var(--err)}
+.badge.sysop{background:var(--ac);color:#041209;border-color:var(--ac);font-weight:700}
+.nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:6px}
+.nav button{flex:1 1 auto;background:transparent;color:var(--dim);border:1px solid transparent;border-radius:7px;padding:8px 11px;font:600 13px/1.2 var(--sans);cursor:pointer;min-height:38px;transition:background .12s,color .12s}
+.nav button:hover{color:var(--fg);background:var(--el)}
+.nav button.on{background:var(--acs);color:var(--ac);border-color:var(--acb)}
+.btn{background:var(--el);color:var(--fg);border:1px solid var(--bds);border-radius:7px;padding:9px 13px;font:600 13px/1.2 var(--sans);cursor:pointer;min-height:40px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--ac)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pri{background:var(--ac);color:#041209;border-color:var(--ac);font-weight:700}
+.btn.pri:hover{background:var(--ach);border-color:var(--ach)}
+.btn.warn{background:var(--warns);border-color:var(--warnb);color:var(--warn)}
+.btn.err{background:var(--errs);border-color:var(--errb);color:var(--err)}
+.btn.sm{padding:6px 10px;min-height:32px;font-size:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 4px 18px rgba(0,0,0,.28)}
+.card h2{margin:0 0 10px;font:600 13px/1.3 var(--mono);letter-spacing:.4px;color:var(--fg);border-bottom:1px solid var(--bd);padding-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card p{margin:0 0 10px}
+.prog{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.st{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 4px;text-align:center;font:600 11px/1.2 var(--mono);color:var(--mut)}
+.st.done{border-color:var(--acb);background:var(--acs);color:var(--ac)}
+.st.cur{border-color:var(--warnb);background:var(--warns);color:var(--warn)}
+.banner{border:1px solid var(--warnb);background:var(--warns);color:#fcd34d;border-radius:10px;padding:11px 13px;margin-bottom:12px;font-size:13px;line-height:1.45}
+.banner b{color:#fef3c7}
+.banner.ro{border-color:var(--errb);background:var(--errs);color:#fca5a5}
+.bar-bg{width:100%;height:8px;background:var(--bg);border:1px solid var(--bd);border-radius:999px;overflow:hidden;margin:8px 0}
+.bar-fg{height:100%;background:var(--ac);width:0%;border-radius:999px;transition:width .2s}
 .bar-fg.warn{background:var(--warn)}
 .bar-fg.err{background:var(--err)}
-input,textarea,select{width:100%;background:#000;color:var(--fg);border:1px solid var(--grid);padding:9px;font:inherit;margin:5px 0 8px}
-input:focus,textarea:focus,select:focus{outline:none;border-color:var(--fg)}
+label.dim{display:block;margin-bottom:3px;font-weight:500}
+input,textarea,select{width:100%;background:var(--el);color:var(--fg);border:1px solid var(--bds);border-radius:7px;padding:10px 11px;font:14px/1.35 var(--mono);margin:4px 0 8px}
+input[type=file]{padding:8px;font-family:var(--sans);font-size:13px}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(34,197,94,.16)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.row>*{flex:1;min-width:120px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:8px}
-.stat{border:1px solid var(--grid);background:#000;padding:8px}
-.stat .k{font-size:11px;color:var(--dim);text-transform:uppercase}
-.stat .v{font-size:15px;font-weight:700;margin-top:2px}
-.msg{padding:8px;border:1px solid var(--grid);background:#000;font-size:12px;margin-top:8px;white-space:pre-wrap;word-break:break-word}
-.msg.ok{border-color:var(--fg);color:var(--fg)}
-.msg.err{border-color:var(--err);color:var(--err)}
-.msg.warn{border-color:var(--warn);color:var(--warn)}
-.dim{color:var(--dim);font-size:12px}
+.row>*{flex:1;min-width:130px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.stat{background:var(--el);border:1px solid var(--bd);border-radius:8px;padding:10px}
+.stat .k{font:600 10.5px/1.2 var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.4px}
+.stat .v{font:700 14px/1.3 var(--mono);font-variant-numeric:tabular-nums;color:var(--fg);margin-top:4px}
+.msg{padding:9px 11px;border-radius:8px;border:1px solid var(--bd);background:var(--el);font:12.5px/1.45 var(--mono);margin-top:8px;white-space:pre-wrap;word-break:break-word}
+.msg.ok{border-color:var(--acb);background:var(--acs);color:#86efac}
+.msg.err{border-color:var(--errb);background:var(--errs);color:#fca5a5}
+.msg.warn{border-color:var(--warnb);background:var(--warns);color:#fcd34d}
+.dim{color:var(--dim);font-size:12.5px}
 .hide{display:none!important}
-.term,.feed{background:#000;border:1px solid var(--fg);padding:8px;height:230px;overflow-y:auto;font-size:12px;margin-bottom:8px}
-.term{white-space:pre-wrap;word-break:break-word}
-.cmsg{padding:5px 6px;border-bottom:1px solid #06210c;word-break:break-word;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.cmsg.sysop{background:#06210c;border-left:3px solid var(--fg)}
-.cmeta{font-size:11px;color:var(--dim)}
-.flist{display:flex;flex-direction:column;gap:6px}
-.fitem{border:1px solid var(--grid);background:#000;padding:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.fname{font-weight:700;word-break:break-all}
-.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-.chips button{background:#031206;color:var(--dim);border:1px solid var(--grid);padding:5px 8px;font:12px inherit;cursor:pointer}
-.qrbox{display:flex;flex-direction:column;align-items:center;gap:10px;background:#000;border:1px solid var(--fg);padding:12px;margin:10px 0}
-.qrbox svg{border:6px solid #fff;max-width:100%;height:auto}
-.codebox{width:100%;background:#051408;color:var(--fg);border:1px solid var(--fg);padding:8px;font:12px inherit;word-break:break-all}
-.pi-bar{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#021205;border-top:2px solid var(--fg);padding:8px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
-.pi-drawer{position:fixed;left:0;right:0;bottom:42px;z-index:49;background:#000;border-top:2px solid var(--fg);max-height:68vh;overflow-y:auto;padding:10px}
-.pi-tabs{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
-.pi-tabs button{flex:1;min-width:70px;background:#041408;color:var(--dim);border:1px solid var(--grid);padding:6px;font:12px inherit;font-weight:700;cursor:pointer}
-.pi-tabs button.on{background:var(--fg);color:#000;border-color:var(--fg)}
-pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid);overflow-x:auto;font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:220px}
+.term,.feed{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px;height:235px;overflow-y:auto;font:12.5px/1.45 var(--mono);margin-bottom:10px}
+.term{color:#86efac;white-space:pre-wrap;word-break:break-word}
+.cmsg{padding:8px 9px;border-bottom:1px solid var(--bd);word-break:break-word;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-family:var(--sans);font-size:13.5px}
+.cmsg:last-child{border-bottom:0}
+.cmsg.sysop{background:var(--acs);border-left:3px solid var(--ac);border-radius:6px;margin:2px 0}
+.cmeta{font:11px/1.2 var(--mono);color:var(--mut)}
+.flist{display:flex;flex-direction:column;gap:8px}
+.fitem{background:var(--el);border:1px solid var(--bd);border-radius:9px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.fname{font:600 13.5px/1.3 var(--mono);color:var(--fg);word-break:break-all}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{background:var(--el);color:var(--dim);border:1px solid var(--bd);border-radius:6px;padding:6px 9px;font:12px/1.2 var(--mono);cursor:pointer;min-height:32px}
+.chips button:hover,.chips button:active{border-color:var(--ac);color:var(--fg)}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:16px;margin:10px 0}
+.qrbox svg{background:#fff;padding:8px;border-radius:8px;max-width:100%;height:auto;display:block}
+.codebox{width:100%;background:var(--el);color:var(--ac);border:1px solid var(--acb);border-radius:8px;padding:10px;font:600 12px/1.4 var(--mono);word-break:break-all;text-align:center}
+.pi-bar{position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(17,20,25,.96);backdrop-filter:blur(10px);border-top:1px solid var(--acb);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;box-shadow:0 -8px 24px rgba(0,0,0,.5)}
+.pi-bar b{font:700 12.5px/1.2 var(--mono);color:var(--ac);letter-spacing:.3px}
+.pi-drawer{position:fixed;left:0;right:0;bottom:48px;z-index:49;background:var(--card);border-top:1px solid var(--bds);border-radius:14px 14px 0 0;max-height:70vh;overflow-y:auto;padding:12px 14px 16px;box-shadow:0 -12px 36px rgba(0,0,0,.65)}
+.pi-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;background:var(--bg);padding:4px;border-radius:8px;border:1px solid var(--bd)}
+.pi-tabs button{flex:1;min-width:72px;background:transparent;color:var(--dim);border:1px solid transparent;border-radius:6px;padding:7px 6px;font:600 11.5px/1.2 var(--mono);cursor:pointer;min-height:34px}
+.pi-tabs button.on{background:var(--ac);color:#041209;border-color:var(--ac);font-weight:700}
+pre.raw{margin:6px 0 10px;padding:10px;background:var(--bg);border:1px solid var(--bd);border-radius:8px;color:#c9d1d9;overflow-x:auto;font:11.5px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:220px}
+@media(max-width:440px){
+  body{padding:10px 10px 84px}
+  .row>*{min-width:100%}
+  .prog{gap:4px}
+  .st{font-size:10px;padding:7px 2px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
     <div>
-      <div class="brand">&gt; r00tstash // <span id="nodeName">OFFLINE NODE</span></div>
-      <div class="dim">NO INTERNET &middot; LOCAL ESP32-S3 NODE &middot; <span id="nodeId">r00t-...</span></div>
+      <div class="brand"><span class="dot"></span>r00tstash // <span id="nodeName">OFFLINE NODE</span></div>
+      <div class="dim mono" style="margin-top:3px">NO INTERNET &middot; LOCAL ESP32-S3 &middot; <span id="nodeId">r00t-...</span></div>
     </div>
-    <div style="text-align:right">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
       <span id="roleBadge" class="badge">GUEST</span>
-      <span id="handleLabel" class="dim" style="margin-left:6px"></span>
-      <button id="btnLogout" class="btn sm warn hide" style="margin-left:6px" onclick="doLogout()">LOGOUT</button>
+      <span id="handleLabel" class="dim mono"></span>
+      <button id="btnLogout" class="btn sm warn hide" onclick="doLogout()">LOGOUT</button>
     </div>
   </div>
 
   <div class="nav">
     <button id="tabCtf" class="on" onclick="showTab('ctf')">CTF</button>
-    <button id="tabVault" class="hide" onclick="showTab('vault')">THE VAULT</button>
-    <button id="tabChat" class="hide" onclick="showTab('chat')">LOCAL CHAT</button>
-    <button id="tabMember" class="hide" onclick="showTab('member')">PROOF OF PWN</button>
-    <button id="tabAdmin" class="hide" onclick="showTab('admin')">ADMIN</button>
-    <button id="tabAuth" onclick="showTab('auth')">LOGIN / SYSOP</button>
+    <button id="tabVault" class="hide" onclick="showTab('vault')">The Vault</button>
+    <button id="tabChat" class="hide" onclick="showTab('chat')">Local Chat</button>
+    <button id="tabMember" class="hide" onclick="showTab('member')">Proof of Pwn</button>
+    <button id="tabAdmin" class="hide" onclick="showTab('admin')">Admin</button>
+    <button id="tabAuth" onclick="showTab('auth')">Login / SysOp</button>
   </div>
 
   <!-- CTF VIEW -->
@@ -261,9 +314,9 @@ pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid)
     </div>
 
     <div class="card">
-      <h2>YOUR UPLOAD QUOTA <span class="dim" id="quotaSummary">loading...</span></h2>
+      <h2>YOUR UPLOAD QUOTA <span class="dim mono" id="quotaSummary">loading...</span></h2>
       <div class="bar-bg"><div id="quotaBar" class="bar-fg"></div></div>
-      <div class="dim" id="quotaDetail">Max single file: 5 MB &middot; Per-device quota: 25 MB</div>
+      <div class="dim mono" id="quotaDetail">Max single file: 5 MB &middot; Per-device quota: 25 MB</div>
     </div>
 
     <div class="card" id="cardUpload">
@@ -327,7 +380,7 @@ pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid)
 
     <div class="card">
       <h2>SESSION STATUS</h2>
-      <div id="memberMeta" class="dim"></div>
+      <div id="memberMeta" class="dim mono"></div>
     </div>
   </div>
 
@@ -378,7 +431,7 @@ pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid)
           <input id="admUplinkPass" type="password" maxlength="64" placeholder="••••••••">
         </div>
       </div>
-      <div class="dim" id="admNvsNote" style="margin-bottom:8px"></div>
+      <div class="dim mono" id="admNvsNote" style="margin-bottom:8px"></div>
       <button class="btn pri" onclick="adminSaveConfig()">SAVE NODE CONFIG &amp; UPLINK</button>
     </div>
 
@@ -413,8 +466,8 @@ pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid)
   </div>
 
   <div id="piHdr">
-    <div class="dim">Last Request: <b id="piLastReq">-</b></div>
-    <div class="dim" style="margin-top:4px">Raw Response Headers:</div>
+    <div class="dim mono">Last Request: <b id="piLastReq">-</b></div>
+    <div class="dim" style="margin-top:6px">Raw Response Headers:</div>
     <pre id="piHeaders" class="raw">(no request captured yet)</pre>
     <div class="dim">Response Body:</div>
     <pre id="piBody" class="raw"></pre>
@@ -459,7 +512,10 @@ pre.raw{margin:4px 0;padding:8px;background:#040d06;border:1px solid var(--grid)
 </div>
 
 <div class="pi-bar" onclick="togglePi()">
-  <div><b id="piArrow">&#9650; POCKET INSPECTOR</b> <span class="dim" id="piSummary">Tap to inspect headers, cookies &amp; replay</span></div>
+  <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+    <b id="piArrow">&#9650; POCKET INSPECTOR</b>
+    <span class="dim mono" id="piSummary" style="margin-left:8px">Tap to inspect headers, cookies &amp; replay</span>
+  </div>
   <span class="badge" id="piCode">READY</span>
 </div>
 
@@ -742,7 +798,7 @@ async function loadVault(){
     nm.className='fname';
     nm.textContent=f.name;
     var meta=document.createElement('div');
-    meta.className='dim';
+    meta.className='dim mono';
     meta.textContent=fmtBytes(f.size)+' · by @'+(f.uploader||'seed')+(f.boot_id?(' · boot #'+f.boot_id):'');
     left.appendChild(nm);
     left.appendChild(meta);
@@ -949,7 +1005,7 @@ async function loadClaim(){
     window._claimUrl=r.data.claim_url;
     $('claimArea').innerHTML=r.data.qr_svg+
       '<div class="codebox">'+r.data.claim_code+'</div>'+
-      '<div class="dim">Node: '+r.data.node_id+' &middot; Boot #'+r.data.boot_id+' &middot; Seq #'+r.data.claim_seq+' &middot; Mask: 0x0'+r.data.stage_mask.toString(16)+'</div>';
+      '<div class="dim mono">Node: '+r.data.node_id+' &middot; Boot #'+r.data.boot_id+' &middot; Seq #'+r.data.claim_seq+' &middot; Mask: 0x0'+r.data.stage_mask.toString(16)+'</div>';
   }else{
     setMsg('claimMsg',(r.data&&r.data.error)||'Failed to load claim','err');
   }

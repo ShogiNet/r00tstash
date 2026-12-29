@@ -19,7 +19,17 @@ bool BoardHAL::begin() {
     cfg.internal_mic = false;
     M5Cardputer.begin(cfg, true);
 
-    M5Cardputer.Display.setRotation(1);
+    // Ensure true 240x135 landscape orientation across all M5GFX versions:
+    // - M5GFX >= 0.3.x sets panel offset_rotation = 1 for Cardputer v1.1 & ADV,
+    //   so rotation 0 is upright 240x135 landscape (calling setRotation(1) rotates
+    //   90 deg into 135x240 portrait!).
+    // - Older M5GFX (< 0.3.x) uses offset_rotation = 0, where rotation 1 is 240x135.
+    // Probing width() < height() guarantees upright 240x135 landscape on both.
+    M5Cardputer.Display.setRotation(0);
+    if (M5Cardputer.Display.width() < M5Cardputer.Display.height()) {
+        M5Cardputer.Display.setRotation(1);
+    }
+    M5Cardputer.Display.setTextWrap(false);
     M5Cardputer.Display.setBrightness(160);
     M5Cardputer.Display.fillScreen(TFT_BLACK);
 
